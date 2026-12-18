@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rankRss } from '../lib/rss-rank.ts';
+import { rankRss, rankProviders } from '../lib/rss-rank.ts';
+
+test('auto never opts into cloud ranking and only configured Ollama can back up Gemini',()=>{
+  const env={GEMINI_API_KEY:'test',OLLAMA_MODEL:'local'};
+  assert.deepEqual(rankProviders(env),[]);
+  assert.deepEqual(rankProviders({...env,RSS_RANKER:'auto'}),['ollama']);
+  assert.deepEqual(rankProviders({...env,RSS_RANKER:'gemini'}),['gemini','ollama']);
+  assert.deepEqual(rankProviders({RSS_RANKER:'auto',GEMINI_API_KEY:'test'}),[]);
+});
 import { allowedArticle, extractArticle } from '../lib/article.ts';
 
 const items = [{title:'Новини Львова', summary:'Ветеранам надали допомогу', url:'secret-link'}];

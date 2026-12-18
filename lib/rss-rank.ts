@@ -1,5 +1,13 @@
 import type { Article } from './rss';
 
+export function rankProviders(env = process.env) {
+  const preferred = env.RSS_RANKER || 'local';
+  const providers: ('gemini'|'ollama')[] = [];
+  if (preferred==='gemini' && env.GEMINI_API_KEY) providers.push('gemini');
+  if (['auto','ollama','gemini'].includes(preferred) && env.OLLAMA_MODEL) providers.push('ollama');
+  return providers;
+}
+
 export function localRank(items: Article[], topic: string) {
   const terms = [...new Set(topic.toLowerCase().match(/[\p{L}\d]{2,}/gu))].slice(0, 30);
   return items.map((a, id) => {
@@ -21,7 +29,7 @@ export function validateRanks(raw: string, count: number) {
   return Array.from(ranks, ([id, score]) => ({id, score})).sort((a,b) => b.score - a.score).slice(0,10);
 }
 
-export async function rankRss(items: Article[], topic: string, env = process.env, request = fetch) {
+export async function rankRss(items: Article[], topic: string, env = process.env, request = fetch, strict = false) {
   const provider = env.RSS_RANKER || 'local';
   const local = () => ({ ranks: localRank(items, topic), mode: 'Локальний пошук за словами' });
   if (provider === 'local' || !items.length) return local();
@@ -49,7 +57,8 @@ export async function rankRss(items: Article[], topic: string, env = process.env
     const data = await res.json();
     const raw = gemini ? data.candidates[0].content.parts.filter((p:{thought?:boolean}) => !p.thought).map((p:{text:string}) => p.text).join('') : data.response;
     return { ranks: validateRanks(raw, items.length), mode: gemini ? 'Gemini' : 'Ollama' };
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return { ...local(), mode: 'Модель недоступна або повернула помилку. Використано пошук за словами' };
   }
 }

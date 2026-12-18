@@ -27,14 +27,14 @@ import { channelHandle, selectPosts } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
 import { collectFeeds, collectTelegram } from '@/lib/feed-store';
-import { rankRss } from '@/lib/rss-rank';
+import { rssEvents, reviewWithCache } from '@/lib/ai-routing';
 import { channelKey, intervalFor } from '@/lib/source-policy';
 import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
 import { groupEvents, urlKey, type EventInfo } from '@/lib/events';
 import { readCitations, readFeedText, type Citation } from '@/lib/article';
 import { checkFacts, type Evidence, type FactReport } from '@/lib/fact-check';
 import { evidenceRows } from '@/lib/archive';
-import { reviewClaims, type Review } from '@/lib/claim-review';
+import type { Review } from '@/lib/claim-review';
 import { sourceRelations } from '@/lib/source-relations';
 import { sql } from '@/lib/db';
 import { draftFromEvent } from '@/lib/morning';
@@ -82,16 +82,7 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       collectFeeds(p.rss ? s.feeds : [], range, p.topic, seen, s.feedTrust, history),
     ]);
     if (p.rss && !p.web && !p.official && !p.telegram) {
-      const { ranks, mode } = await rankRss(articles, p.topic);
-      const hits = ranks.map(({ id, score }): SearchHit => {
-        const a = articles[id];
-        return {
-          title: a.title, summary: a.summary, score, facts: [], numbers: [], template: 'A',
-          check: 'Перед публікацією звірте матеріал із джерелом.', region: '', seen: false,
-          date: a.published.slice(0,10), why: 'Відповідність темі',
-          sources: links.get(a.url) ?? [],
-        };
-      });
+      const { hits, mode } = await rssEvents(articles, p.topic, links);
       return { hits: editorialRank(groupEvents(hits,history,seen),s,range.until,p.lvivFirst), failed, mode };
     }
     const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
@@ -149,7 +140,7 @@ export async function checkDraftAction(id:number, text:string, gemini=false): Pr
     const report:DraftReport = {...checkFacts(text,evidence,urls),relations};
     if (gemini === true) {
       try {
-        report.semantic = await reviewClaims(text,evidence);
+        report.semantic = await reviewWithCache(text,evidence);
       } catch (error) {
         report.semanticError = error instanceof Error ? error.message : 'Помилка перевірки Gemini';
       }

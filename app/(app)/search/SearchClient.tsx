@@ -7,7 +7,9 @@ import { periods } from '@/lib/search-period';
 const REGIONS = ['Вся Україна', 'Західна Україна', 'Львівщина', 'Львів', 'Світ про Україну'];
 const TPL_HINT: Record<string, string> = { G: 'У новині сильне число — радимо шаблон «Цифра дня»', C: 'Є сильна пряма цитата — радимо шаблон «Цитата»' };
 
-export default function SearchClient({ topics, channels }: { topics: string[]; channels: number }) {
+export default function SearchClient({ topics, channels, feeds }: { topics: string[]; channels: number; feeds: number }) {
+  const [rss, setRss] = useState(feeds > 0);
+  const [failed, setFailed] = useState<string[]>([]);
   const [topic, setTopic] = useState('');
   const [period, setPeriod] = useState(72);
   const [region, setRegion] = useState(REGIONS[0]);
@@ -26,12 +28,14 @@ export default function SearchClient({ topics, channels }: { topics: string[]; c
   const run = (t = topic) => {
     setErr('');
     if (!t.trim()) return setErr('Напишіть тему або оберіть одну зі швидких');
-    if (!web && !official && !telegram) return setErr('Оберіть хоча б одне джерело');
+    if (!web && !official && !telegram && !rss) return setErr('Оберіть хоча б одне джерело');
+    setFailed([]);
     start(async () => {
-      const r = await searchAction({ topic: t, hours: period, region, lvivFirst, web, official, telegram });
+      const r = await searchAction({ topic: t, hours: period, region, lvivFirst, web, official, telegram, rss });
       if (!r.ok) return setErr(r.error);
-      setHits(r.data);
-      setOpen(r.data.length ? 0 : null);
+      setFailed(r.data.failed);
+      setHits(r.data.hits);
+      setOpen(r.data.hits.length ? 0 : null);
       setPicked(new Set());
     });
   };
@@ -90,7 +94,8 @@ export default function SearchClient({ topics, channels }: { topics: string[]; c
           <label className="check boxed"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Сайти медіа</label>
           <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label>
           <label className="check boxed"><input type="checkbox" checked={telegram} disabled={!channels} onChange={(e) => setTelegram(e.target.checked)} /> Telegram-канали · {channels}</label>
-          <Link href="/settings#channels" style={{ fontSize: 14, fontWeight: 600 }}>Керувати каналами</Link>
+          <label className="check boxed"><input type="checkbox" checked={rss} disabled={!feeds} onChange={e => setRss(e.target.checked)} /> RSS · {feeds}</label>
+          <Link href="/settings#feeds" style={{ fontSize: 14, fontWeight: 600 }}>Керувати джерелами</Link>
         </div>
         <div className="chips">
           <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Регіон:</span>
@@ -106,6 +111,7 @@ export default function SearchClient({ topics, channels }: { topics: string[]; c
           ))}
         </div>
         {err ? <div className="err">{err}</div> : null}
+        {failed.length > 0 && <div role="status" className="sub">Не вдалося оновити RSS ({failed.join(', ')}). Для цих видань доступні лише раніше збережені матеріали.</div>}
       </form>
 
       {busy ? <div className="sub">Шукаю, збираю однакові новини в одну картку й оцінюю, що підходить каналу. Зазвичай 30–90 секунд.</div> : null}

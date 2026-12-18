@@ -24,6 +24,8 @@ import {
 import { rewrite, searchNews, writeDigest, writeFromEvent, writeGreeting, type FoundEvent } from '@/lib/ai';
 import { channelHandle, fetchChannels } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
+import { feeds } from '@/lib/feed-catalog';
+import { collectFeeds } from '@/lib/feed-store';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -53,18 +55,23 @@ export type SearchInput = {
   web: boolean;
   official: boolean;
   telegram: boolean;
+  rss: boolean;
 };
 
 export type SearchHit = FoundEvent & { seen: boolean };
 
-export async function searchAction(p: SearchInput): Promise<Result<SearchHit[]>> {
+export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]}>> {
   return safe(async () => {
     if (!p.topic.trim()) throw new Error('Напишіть тему');
     const s = await getSettings();
     const seen = await seenUrls();
     const range = searchWindow(p.hours);
-    const telegram = p.telegram && s.channels.length ? await fetchChannels(s.channels, range) : null;
+    const [telegram, { articles, failed }] = await Promise.all([
+      p.telegram && s.channels.length ? fetchChannels(s.channels, range) : null,
+      collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()]),
+    ]);
     const found = await searchNews({
+      articles,
       topic: p.topic,
       range,
       region: p.region,
@@ -75,9 +82,10 @@ export async function searchAction(p: SearchInput): Promise<Result<SearchHit[]>>
       exclude: [...seen.keys()].filter((u) => seen.get(u) === 'used'),
       settings: s,
     });
-    return found
+    const hits = found
       .filter((e) => !e.sources.some((x) => seen.get(x.url) === 'skip'))
       .map((e) => ({ ...e, seen: e.sources.some((x) => seen.get(x.url) === 'used') }));
+    return { hits, failed };
   });
 }
 
@@ -239,6 +247,7 @@ export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
       ...s,
       topics: s.topics.map((t) => t.trim()).filter(Boolean),
       channels: [...new Set(s.channels.map(channelHandle).filter(Boolean))],
+      feeds: feeds.filter(f => s.feeds?.includes(f.url)).map(f => f.url),
       trusted: s.trusted.map((t) => t.trim()).filter(Boolean),
       blocked: s.blocked.map((t) => t.trim()).filter(Boolean),
     });

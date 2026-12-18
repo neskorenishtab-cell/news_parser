@@ -5,5 +5,5 @@ export const maxDuration = 300;
 
 export default async function SearchPage() {
   const s = await getSettings().catch(() => DEFAULT_SETTINGS);
-  return <SearchClient topics={s.topics} channels={s.channels.length} />;
+  return <SearchClient topics={s.topics} channels={s.channels.length} feeds={s.feeds.length} />;
 }

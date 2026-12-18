@@ -5,7 +5,7 @@ export type Kind = 'news' | 'event' | 'digest' | 'greeting';
 export type Template = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type Format = 'wide' | 'square' | 'portrait' | 'story';
 
-export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram'; time?: string; publishedAt?: string };
+export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string };
 
 export type CardFields = {
   subtitle?: string;
@@ -48,6 +48,7 @@ export type Settings = {
   samples: string;
   topics: string[];
   channels: string[];
+  feeds: string[];
   trusted: string[];
   blocked: string[];
   footer: string;
@@ -68,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   samples: '',
   topics: ['Ветерани і військові', 'Повернення полонених', 'Правовий захист', 'Молодь і патріотичне виховання', 'Львів — громада'],
   channels: [],
+  feeds: [],
   trusted: ['Суспільне', 'Укрінформ', 'Zaxid.net', 'Львівська ОВА'],
   blocked: ['анонімні Telegram-канали'],
   footer: 't.me/zakhyst_lviv',

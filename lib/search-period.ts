@@ -29,13 +29,18 @@ export function filterSources(
   sources: Source[],
   posts: { url: string; date: string }[],
   options: { range: SearchWindow; web: boolean; official: boolean },
+  articles: { url: string; published: string; name: string }[] = [],
 ): Source[] {
   if (!Array.isArray(sources)) return [];
   return sources.flatMap((source) => {
     if (typeof source?.url !== 'string' || !/^https?:\/\//i.test(source.url) || !URL.canParse(source.url)) return [];
     const host = new URL(source.url).hostname;
     let publishedAt = source.publishedAt;
-    if (source.type === 'telegram') {
+    const article = articles.find(a => a.url === source.url);
+    if (article) {
+      publishedAt = article.published;
+      source = { ...source, type: 'rss', name: article.name };
+    } else if (source.type === 'telegram') {
       publishedAt = posts.find((post) => post.url === source.url)?.date;
     } else {
       if (/(^|\.)(t\.me|telegram\.me)$/i.test(host)) return [];

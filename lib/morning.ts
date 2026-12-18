@@ -2,6 +2,7 @@ import { createDraft, getSettings, seenUrls, type Template } from './db';
 import { searchNews, writeFromNews, type FoundEvent } from './ai';
 import { fetchChannels } from './telegram';
 import { searchWindow } from './search-period';
+import { collectFeeds } from './feed-store';
 
 export function enabledTemplates(auto: Record<Template, boolean>): Template[] {
   return (Object.keys(auto) as Template[]).filter((k) => auto[k]);
@@ -30,8 +31,13 @@ export async function morningDigest(limit = 4) {
   const s = await getSettings();
   const seen = await seenUrls();
   const range = searchWindow(24);
-  const telegram = s.channels.length ? await fetchChannels(s.channels, range) : null;
+  const [telegram, { articles, failed }] = await Promise.all([
+    s.channels.length ? fetchChannels(s.channels, range) : null,
+    collectFeeds(s.feeds, range, s.topics.join('; '), [...seen.keys()]),
+  ]);
+  if (failed.length) console.warn('RSS unavailable', failed);
   const found = await searchNews({
+    articles,
     topic: s.topics.join('; '),
     range,
     region: 'Вся Україна, з пріоритетом Львова і Львівщини',

@@ -104,7 +104,11 @@ async function archivedPage(url:string, feedUrl:string) {
 
 export async function readFeedText(url:string, feedUrl:string) {
   const page = await archivedPage(url,feedUrl);
-  return page ? extractArticle(page.html,new URL(page.url).hostname) : '';
+  if (!page) return null;
+  return {
+    text:extractArticle(page.html,new URL(page.url).hostname),
+    references:extractCitations(page.html,page.url).map(c=>c.url),
+  };
 }
 
 export async function readCitations(url:string, feedUrl:string) {

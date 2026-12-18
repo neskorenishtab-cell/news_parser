@@ -34,6 +34,8 @@ import { groupEvents, urlKey, type EventInfo } from '@/lib/events';
 import { readCitations, readFeedText, type Citation } from '@/lib/article';
 import { checkFacts, type Evidence, type FactReport } from '@/lib/fact-check';
 import { evidenceRows } from '@/lib/archive';
+import { reviewClaims, type Review } from '@/lib/claim-review';
+import { sourceRelations } from '@/lib/source-relations';
 import { sql } from '@/lib/db';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
@@ -114,7 +116,13 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
   });
 }
 
-export async function checkDraftAction(id:number, text:string): Promise<Result<FactReport>> {
+export type DraftReport = FactReport & {
+  relations: ReturnType<typeof sourceRelations>;
+  semantic?: Review;
+  semanticError?: string;
+};
+
+export async function checkDraftAction(id:number, text:string, gemini=false): Promise<Result<DraftReport>> {
   return safe(async () => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000)
       throw new Error('Для перевірки потрібно від 1 до 20 000 символів');
@@ -129,14 +137,24 @@ export async function checkDraftAction(id:number, text:string): Promise<Result<F
       if (post) return {name:'@'+post.channel,url,kind:'Архів Telegram',body:post.text};
       const row = articles.find(a=>a.url===url)!;
       const feed = feeds.find(f=>f.url===row.feed);
-      const body = feed ? await readFeedText(url,feed.url).catch(()=>'') : '';
-      return {name:feed?.name ?? 'RSS',url,kind:body?'Стаття':'Анонс RSS',body:body || row.title+'\n'+row.summary};
+      const page = feed ? await readFeedText(url,feed.url).catch(()=>null) : null;
+      return {name:feed?.name ?? 'RSS',url,kind:page?.text?'Стаття':'Анонс RSS',
+        body:page?.text || row.title+'\n'+row.summary, references:page?.references};
     }));
+    const relations = sourceRelations(evidence,urlKey);
     for (const url of urls) {
       if (!selected.includes(url)) evidence.push({name:draft.sources.find(s=>s.url===url)!.name,
         url,kind:'Без тексту',body:''});
     }
-    return checkFacts(text,evidence,urls);
+    const report:DraftReport = {...checkFacts(text,evidence,urls),relations};
+    if (gemini === true) {
+      try {
+        report.semantic = await reviewClaims(text,evidence);
+      } catch (error) {
+        report.semanticError = error instanceof Error ? error.message : 'Помилка перевірки Gemini';
+      }
+    }
+    return report;
   });
 }
 

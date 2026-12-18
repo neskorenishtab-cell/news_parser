@@ -3,6 +3,7 @@ export type Evidence = {
   url: string;
   kind: 'Стаття' | 'Анонс RSS' | 'Архів Telegram' | 'Без тексту';
   body: string;
+  references?: string[];
 };
 
 const months = ['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];

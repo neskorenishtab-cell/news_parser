@@ -3,14 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Draft, Format } from './db';
 
-export const SIZES: Record<Format, [number, number]> = {
-  wide: [1280, 720],
-  square: [1080, 1080],
-  portrait: [1080, 1350],
-  story: [1080, 1920],
-};
+import { cardOptions, sizes } from './card-options';
 
-const OR = '#F2A94A';
 const INK = '#262626';
 const BG = '#2e2e2e';
 
@@ -52,12 +46,15 @@ const LOGO_RATIO = 218 / 552;
 
 export async function renderCard(d: Draft, footer: string, formatOverride?: Format) {
   const format = formatOverride ?? d.format;
-  const [W, H] = SIZES[format];
+  const [W, H] = sizes[format];
   const u = (W + H) / 2000;
   const tall = H > W;
   const px = (n: number) => Math.round(n * u);
-  const pad = px(64);
   const f = d.fields ?? {};
+  const options = cardOptions(f);
+  const OR = options.accent;
+  const pad = px(options.spacing);
+  const titlePx = (n:number) => px(n * options.scale / 100);
   const head = (d.headline || d.title || '').toUpperCase();
   const src = d.sources?.[0];
   const srcLabel = src ? `Джерело: ${host(src.url) || src.name}` : 'ГО «Захист Держави», Львів';
@@ -67,7 +64,7 @@ export async function renderCard(d: Draft, footer: string, formatOverride?: Form
   const headSize = (base: number) => {
     const len = head.length;
     const k = len > 70 ? 0.72 : len > 50 ? 0.85 : 1;
-    return px(base * k * (tall ? 1.15 : 1));
+    return titlePx(base * k * (tall ? 1.15 : 1));
   };
 
   const Logo = ({ w, kind = 'light' }: { w: number; kind?: 'light' | 'mono' }) => (
@@ -139,7 +136,7 @@ export async function renderCard(d: Draft, footer: string, formatOverride?: Form
         <div style={{ display: 'flex', gap: px(32), alignItems: 'flex-start' }}>
           <div style={{ display: 'flex', fontWeight: 900, fontSize: px(200), lineHeight: 0.7 }}>«</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: px(28), flex: 1 }}>
-            <div style={{ display: 'flex', fontWeight: 800, fontSize: px(quote.length > 140 ? 40 : 52), lineHeight: 1.15 }}>{quote}</div>
+            <div style={{ display: 'flex', fontWeight: 800, fontSize: titlePx(quote.length > 140 ? 40 : 52), lineHeight: 1.15 }}>{quote}</div>
             {f.author ? <div style={{ display: 'flex', fontSize: px(22), fontWeight: 800 }}>{f.author}</div> : null}
           </div>
         </div>

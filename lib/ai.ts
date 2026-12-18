@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { CardFields, Kind, Settings, Source, Template } from './db';
 import type { TgPost } from './telegram';
+import { textFields } from './card-options';
 import { filterSources, type SearchWindow } from './search-period';
 import type { Article } from './rss';
 import { readArticle } from './article';
@@ -165,7 +166,7 @@ function normalize(w: Partial<Written>, fallback: Template): Written {
     tag: String(w.tag ?? 'НОВИНИ').toUpperCase().slice(0, 20),
     template: t,
     text: String(w.text ?? ''),
-    fields: (w.fields ?? {}) as CardFields,
+    fields: textFields(w.fields ?? {}),
   };
 }
 
@@ -255,7 +256,7 @@ export async function rewrite(cur: { kind: Kind; text: string; headline: string;
 ${cur.text}
 Заголовок картинки: ${cur.headline}
 Шаблон: ${cur.template}
-Поля картинки: ${JSON.stringify(cur.fields)}
+Поля картинки: ${JSON.stringify(textFields(cur.fields))}
 
 ЩО ЗМІНИТИ: ${instruction}
 Зберігай факти і посилання. Шаблон міняй лише якщо про це просять.

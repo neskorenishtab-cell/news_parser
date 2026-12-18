@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import PhotoPicker from '@/components/PhotoPicker';
+import { accents, cardOptions, scales, spacing } from '@/lib/card-options';
+import CardExport from './CardExport';
 import StatusBadge from '@/components/StatusBadge';
 import FactPanel from './FactPanel';
 import { postFormats } from '@/lib/post-tools';
@@ -202,6 +204,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
   })].filter(Boolean).join('\n');
   const stepIdx = d.status === 'scheduled' ? 2 : STEPS.findIndex((s) => s.s === d.status);
   const img = `/api/card/${d.id}?fmt=${d.format}&v=${encodeURIComponent(version)}`;
+  const style = cardOptions(d.fields);
   const B = (key: string) => (busy && busyKey === key ? <span className="spinner" aria-hidden="true" /> : null);
 
   return (
@@ -260,6 +263,30 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
               ))}
             </div>
           </div>
+          <details>
+            <summary style={{cursor:'pointer'}}>Оформлення шаблону</summary>
+            <div style={{display:'grid',gap:12,paddingTop:12}}>
+              <div className="row" role="group" aria-label="Колір акценту">
+                {accents.map(([color,name])=><button type="button" key={color} className={style.accent===color?'chip on':'chip'}
+                  aria-pressed={style.accent===color} onClick={()=>setField('accent',color)}>
+                  <span style={{color}} aria-hidden="true">● </span>{name}
+                </button>)}
+              </div>
+              <div className="row">
+                <label className="field">{d.template==='C'?'Розмір цитати':'Розмір заголовка'}
+                  <select value={style.scale} onChange={e=>setField('scale',e.target.value)}>
+                    {scales.map(n=><option key={n} value={n}>{n}%</option>)}
+                  </select>
+                </label>
+                <label className="field">Відступи
+                  <select value={style.spacing} onChange={e=>setField('spacing',e.target.value)}>
+                    {spacing.map((n,i)=><option key={n} value={n}>{['Вузькі','Стандартні','Широкі'][i]}</option>)}
+                  </select>
+                </label>
+                <button className="btn sm" type="button" onClick={()=>patch({fields:{...d.fields,accent:undefined,scale:undefined,spacing:undefined}},true)}>Скинути стиль</button>
+              </div>
+            </div>
+          </details>
           <label className="field">Заголовок на картинці
             <input readOnly={d.status==='published'} value={d.headline} onChange={(e) => patch({ headline: e.target.value })} />
           </label>
@@ -287,14 +314,14 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             </div>
           ) : null}
           </div>
-          <a className="btn sm" href={`${img}&download=1`}>Завантажити картинку</a>
+          <CardExport key={d.format} id={d.id} format={d.format} version={version} disabled={saving==='saving' || saving==='error'}/>
         </section>
 
         <section aria-label="Текст посту" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <span className="muted" style={{ fontWeight: 600 }}>Так виглядатиме в Telegram</span>
           <div className="tg">
             <div className="bubble">
-              <img src={`/api/card/${d.id}?fmt=wide&v=${encodeURIComponent(version)}`} alt="" />
+              <img src={img} alt="" />
               <div className="t">{tgNodes(d.text)}</div>
             </div>
           </div>

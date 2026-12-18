@@ -11,6 +11,9 @@ export type Format = 'wide' | 'square' | 'portrait' | 'story';
 export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string; feed?: string; rssTitle?: string; rssNumbers?: string };
 
 export type CardFields = {
+  accent?: string;
+  scale?: string;
+  spacing?: string;
   subtitle?: string;
   quote?: string;
   author?: string;

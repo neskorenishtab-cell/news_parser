@@ -21,7 +21,7 @@ test.before(async()=>{
 test.after(async()=>db.close());
 
 test('one atomic snapshot per content change and restoration is reversible',async()=>{
-  const change={text:'Текст 2',headline:'Другий',photos:['a'],fields:{quote:'Цитата'},template:'C'};
+  const change={text:'Текст 2',headline:'Другий',photos:['a'],fields:{quote:'Цитата',accent:'#8EE3BD',scale:'90',spacing:'44'},template:'C'};
   assert.equal((await saveContent(q,1,0,change,'Автор')).revision,1);
   assert.equal((await saveContent(q,1,1,change,'Автор')).revision,1);
   const previous=await history(q,1,1);
@@ -36,6 +36,7 @@ test('one atomic snapshot per content change and restoration is reversible',asyn
   assert.deepEqual(row.photos,[]);
   const [undo]=await history(q,1,2);
   assert.deepEqual(undo.content.photos,['a']);
+  assert.deepEqual(undo.content.fields,change.fields);
   assert.equal(undo.content.text,'Текст 2');
 });
 

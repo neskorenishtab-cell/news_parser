@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import type { Settings, Template } from '@/lib/db';
 import type { FeedHealth } from '@/lib/archive';
 import FeedPanel from './FeedPanel';
+import { criteria, defaults, labels } from '@/lib/editorial';
 import { saveSettingsAction } from '../../actions';
 
 const TPL: { id: Template; name: string; when: string }[] = [
@@ -79,7 +80,23 @@ export default function SettingsClient({ initial, health }: { initial: Settings;
           </div>
         </section>
       </div>
-      <FeedPanel settings={s} onChange={setS} health={health} />
+      <section id="ranking" style={{display:'grid',gap:12}}>
+        <div className="head-row">
+          <h2 className="sec">Редакційний рейтинг</h2>
+          <button className="btn sm" type="button" onClick={()=>setS({...s,weights:defaults})}>Початкові ваги</button>
+        </div>
+        <span className="sub">Нуль вимикає критерій. Сума ваг автоматично перераховується до 100 балів. Важливість і користь оцінюються за ключовими словами, а кількість джерел — за різними доменами та каналами.</span>
+        <div className="grid">
+          {criteria.map(k=><label key={k} className="card">
+            <span className="head-row">{labels[k]} <b>{s.weights[k]}</b></span>
+            <input type="range" aria-label={labels[k]} min={0} max={100} value={s.weights[k]}
+              onChange={e=>setS({...s, weights:{...s.weights,[k]:Number(e.target.value)}})}/>
+          </label>)}
+        </div>
+      </section>
+      <FeedPanel settings={s} onChange={setS} health={health} channels={[...new Set(lines(channels)
+        .map(v=>v.replace(/^(?:https?:\/\/)?t\.me\/(?:s\/)?/i,'').replace(/^@/,'').split(/[/?#]/)[0].toLowerCase())
+        .filter(v=>/^[a-z0-9_]{4,64}$/.test(v)))]} />
       <div className="row">
         <button className="btn pri" disabled={busy} type="button" onClick={save}>Зберегти для всієї команди</button>
         <span role="status">{msg}</span>

@@ -3,6 +3,7 @@ import { searchNews, writeFromNews, type FoundEvent } from './ai';
 import { selectPosts } from './telegram';
 import { searchWindow } from './search-period';
 import { collectFeeds, collectTelegram } from './feed-store';
+import { editorialRank } from './editorial';
 
 export function enabledTemplates(auto: Record<Template, boolean>): Template[] {
   return (Object.keys(auto) as Template[]).filter((k) => auto[k]);
@@ -49,7 +50,8 @@ export async function morningDigest(limit = 4) {
     exclude: [...seen.keys()],
     settings: s,
   });
-  const fresh = found.filter((e) => !e.sources.some((x) => seen.has(x.url))).slice(0, limit);
+  const fresh = editorialRank(found, s, range.until, true)
+    .filter((e) => !e.sources.some((x) => seen.has(x.url))).slice(0, limit);
   const made = await Promise.allSettled(fresh.map((e) => draftFromEvent(e, 'Ранкова добірка', 'morning')));
   return made.filter((m) => m.status === 'fulfilled').length;
 }

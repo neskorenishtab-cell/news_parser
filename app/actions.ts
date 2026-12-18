@@ -27,6 +27,8 @@ import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
 import { collectFeeds, collectTelegram } from '@/lib/feed-store';
 import { rankRss } from '@/lib/rss-rank';
+import { channelKey, intervalFor } from '@/lib/source-policy';
+import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -59,7 +61,7 @@ export type SearchInput = {
   rss: boolean;
 };
 
-export type SearchHit = FoundEvent & { seen: boolean };
+export type SearchHit = FoundEvent & { seen: boolean; breakdown?: Breakdown };
 
 export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]; mode?: string; channels?: { total: number; selected: number; warnings: string[] }}>> {
   return safe(async () => {
@@ -80,11 +82,11 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
           title: a.title, summary: a.summary, score, facts: [], numbers: [], template: 'A',
           check: 'Перед публікацією звірте матеріал із джерелом.', region: '', seen: false,
           date: a.published.slice(0,10), why: 'Відповідність темі',
-          sources: [{ type:'rss', name, url:a.url, publishedAt:a.published,
+          sources: [{ type:'rss', name, url:a.url, feed:a.feed, publishedAt:a.published,
             time: new Date(a.published).toLocaleTimeString('uk-UA', {timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'}) }],
         };
       });
-      return { hits, failed, mode };
+      return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, mode };
     }
     const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
     const found = await searchNews({
@@ -102,7 +104,7 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     const hits = found
       .filter((e) => !e.sources.some((x) => seen.get(x.url) === 'skip'))
       .map((e) => ({ ...e, seen: e.sources.some((x) => seen.get(x.url) === 'used') }));
-    return { hits, failed, channels: telegram ? {
+    return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, channels: telegram ? {
       total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
     } : undefined };
   });
@@ -262,12 +264,17 @@ export async function deleteDraftAction(id: number) {
 // ---------- settings ----------
 export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
   return safe(async () => {
+    const channels = [...new Set(s.channels.map(channelHandle).filter(Boolean))];
+    if (channels.some(c => !/^[a-z0-9_]{4,64}$/.test(c))) throw new Error('Перевірте назви публічних Telegram-каналів');
+    const keys = [...feeds.map(f => f.url), ...channels.map(channelKey)];
     await saveSettings({
       ...s,
       topics: s.topics.map((t) => t.trim()).filter(Boolean),
-      channels: [...new Set(s.channels.map(channelHandle).filter(Boolean))],
+      channels,
+      weights: validWeights(s.weights),
+      intervals: Object.fromEntries(keys.map(url => [url, intervalFor(s.intervals?.[url])])),
       feeds: feeds.filter(f => s.feeds?.includes(f.url)).map(f => f.url),
-      feedTrust: Object.fromEntries(feeds.map(({url}) => {
+      feedTrust: Object.fromEntries(keys.map(url => {
         const value = s.feedTrust?.[url];
         return [url, Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 50];
       })),

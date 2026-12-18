@@ -29,7 +29,7 @@ export function filterSources(
   sources: Source[],
   posts: { url: string; date: string }[],
   options: { range: SearchWindow; web: boolean; official: boolean },
-  articles: { url: string; published: string; name: string }[] = [],
+  articles: { url: string; published: string; name: string; feed?: string }[] = [],
 ): Source[] {
   if (!Array.isArray(sources)) return [];
   return sources.flatMap((source) => {
@@ -47,6 +47,7 @@ export function filterSources(
       if (!(source.type === 'media' && options.web || source.type === 'official' && options.official)) return [];
     }
     if (!publishedAt || !inWindow(publishedAt, options.range)) return [];
-    return [{ ...source, publishedAt, time: kyivTime.format(new Date(publishedAt)) }];
+    const {feed: _untrusted, ...verified} = source;
+    return [{ ...verified, ...(article?.feed ? {feed: article.feed} : {}), publishedAt, time: kyivTime.format(new Date(publishedAt)) }];
   });
 }

@@ -111,8 +111,8 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
           {REGIONS.map((r) => (
             <button key={r} type="button" className={`chip${region === r ? ' on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>{r}</button>
           ))}
-          <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Новини Львівщини вище в списку</label>
           </>}
+          <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Новини Львівщини вище в списку</label>
         </div>
         <div className="chips">
           <span className="muted" style={{ fontSize: 14 }}>Швидкі теми:</span>
@@ -182,6 +182,14 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                   <button type="button" className="btn sm" aria-label="Закрити" onClick={() => setOpen(null)}>×</button>
                 </div>
                 <h2 style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25 }}>{cur.title}</h2>
+                {cur.breakdown && <details>
+                  <summary style={{cursor:'pointer'}}>Редакційний рейтинг · {cur.score} зі 100</summary>
+                  {cur.breakdown.map(b => <div className="row" key={b.label} style={{justifyContent:'space-between',marginTop:6}}>
+                    <span className="sub">{b.label}</span><b>+{b.points.toLocaleString('uk-UA')}</b>
+                  </div>)}
+                  <p className="muted">Бали заокруглено. Рейтинг визначає черговість перегляду. Факти потребують перевірки.</p>
+                  <Link href="/settings#ranking">Налаштувати ваги</Link>
+                </details>}
                 <p className="sub" style={{ margin: 0, lineHeight: 1.5 }}>{cur.summary}</p>
                 {cur.facts.length ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

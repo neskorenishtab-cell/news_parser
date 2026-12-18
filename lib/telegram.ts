@@ -96,7 +96,8 @@ export async function fetchChannel(raw: string, range: SearchWindow, request = f
   return {posts: [...posts.values()], warnings};
 }
 
-export async function fetchChannels(list: string[], range: SearchWindow, request = fetch): Promise<History> {
+export async function fetchChannels(list: string[], range: SearchWindow, request = fetch) {
+  const checks: {handle: string; checked: string; count: number | null}[] = [];
   const queue = [...new Set(list.map(channelHandle))].values();
   const posts: TgPost[] = [];
   const warnings: string[] = [];
@@ -108,12 +109,13 @@ export async function fetchChannels(list: string[], range: SearchWindow, request
         continue;
       }
       const result = await fetchChannel(handle, range, request);
+      checks.push({handle, checked: new Date().toISOString(), count: result.warnings.length ? null : result.posts.length});
       posts.push(...result.posts);
       warnings.push(...result.warnings);
     }
   }
   await Promise.all(Array.from({length: Math.min(3, list.length)}, worker));
-  return {posts: posts.sort((a,b) => b.date.localeCompare(a.date)), warnings: warnings.sort()};
+  return {posts: posts.sort((a,b) => b.date.localeCompare(a.date)), warnings: warnings.sort(), checks};
 }
 
 // Rank locally before spending model tokens, including older pages in the selection.

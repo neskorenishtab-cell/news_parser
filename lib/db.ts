@@ -1,11 +1,12 @@
 import { neon } from '@neondatabase/serverless';
+import { defaults, type Weights } from './editorial';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
 export type Template = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type Format = 'wide' | 'square' | 'portrait' | 'story';
 
-export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string };
+export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string; feed?: string };
 
 export type CardFields = {
   subtitle?: string;
@@ -50,6 +51,8 @@ export type Settings = {
   channels: string[];
   feeds: string[];
   feedTrust: Record<string, number>;
+  intervals: Record<string, number>;
+  weights: Weights;
   trusted: string[];
   blocked: string[];
   footer: string;
@@ -72,6 +75,8 @@ export const DEFAULT_SETTINGS: Settings = {
   channels: [],
   feeds: [],
   feedTrust: {},
+  intervals: {},
+  weights: defaults,
   trusted: ['Суспільне', 'Укрінформ', 'Zaxid.net', 'Львівська ОВА'],
   blocked: ['анонімні Telegram-канали'],
   footer: 't.me/zakhyst_lviv',

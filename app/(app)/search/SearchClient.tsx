@@ -1,0 +1,202 @@
+'use client';
+import Link from 'next/link';
+import { useState, useTransition } from 'react';
+import { digestAction, postFromNewsAction, searchAction, skipAction, type SearchHit } from '../../actions';
+
+const PERIODS = ['за останні 24 години', 'за останні 3 дні', 'за останній тиждень'];
+const PERIOD_LABEL = ['24 години', '3 дні', 'Тиждень'];
+const REGIONS = ['Вся Україна', 'Західна Україна', 'Львівщина', 'Львів', 'Світ про Україну'];
+const TPL_HINT: Record<string, string> = { G: 'У новині сильне число — радимо шаблон «Цифра дня»', C: 'Є сильна пряма цитата — радимо шаблон «Цитата»' };
+
+export default function SearchClient({ topics, channels }: { topics: string[]; channels: number }) {
+  const [topic, setTopic] = useState('');
+  const [period, setPeriod] = useState(1);
+  const [region, setRegion] = useState(REGIONS[0]);
+  const [lvivFirst, setLvivFirst] = useState(true);
+  const [web, setWeb] = useState(true);
+  const [official, setOfficial] = useState(true);
+  const [telegram, setTelegram] = useState(channels > 0);
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [err, setErr] = useState('');
+  const [busy, start] = useTransition();
+  const [making, startMaking] = useTransition();
+  const [makingId, setMakingId] = useState<number | 'digest' | null>(null);
+
+  const run = (t = topic) => {
+    setErr('');
+    if (!t.trim()) return setErr('Напишіть тему або оберіть одну зі швидких');
+    if (!web && !official && !telegram) return setErr('Оберіть хоча б одне джерело');
+    start(async () => {
+      const r = await searchAction({ topic: t, period: PERIODS[period], region, lvivFirst, web, official, telegram });
+      if (!r.ok) return setErr(r.error);
+      setHits(r.data);
+      setOpen(r.data.length ? 0 : null);
+      setPicked(new Set());
+    });
+  };
+
+  const make = (i: number) => {
+    if (!hits) return;
+    setMakingId(i);
+    startMaking(async () => {
+      const r = await postFromNewsAction(hits[i]);
+      if (r && !r.ok) setErr(r.error);
+      setMakingId(null);
+    });
+  };
+  const digest = () => {
+    if (!hits) return;
+    setMakingId('digest');
+    startMaking(async () => {
+      const r = await digestAction([...picked].map((i) => hits[i]));
+      if (r && !r.ok) setErr(r.error);
+      setMakingId(null);
+    });
+  };
+  const skip = (i: number) => {
+    if (!hits) return;
+    const h = hits[i];
+    void skipAction(h.sources.map((s) => s.url));
+    const next = hits.filter((_, k) => k !== i);
+    setHits(next);
+    setOpen(next.length ? 0 : null);
+    setPicked(new Set());
+  };
+  const toggle = (i: number) => setPicked((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const cur = hits && open != null ? hits[open] : null;
+  const sourceCount = hits ? hits.reduce((a, h) => a + h.sources.length, 0) : 0;
+
+  return (
+    <>
+      <h1 className="page-title">Що шукаємо сьогодні?</h1>
+      <form className="box" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(); }}>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="field" style={{ flex: '1 1 360px' }}>Тема
+            <input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Ветерани, повернення полонених, Львівщина" />
+          </label>
+          <label className="field" style={{ flex: '0 1 170px' }}>Період
+            <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
+              {PERIOD_LABEL.map((l, i) => <option key={l} value={i}>{l}</option>)}
+            </select>
+          </label>
+          <button className="btn pri" type="submit" disabled={busy} style={{ minHeight: 48, padding: '0 28px' }}>
+            {busy ? <span className="spinner" aria-hidden="true" /> : null}
+            {busy ? 'Шукаю' : 'Знайти новини'}
+          </button>
+        </div>
+        <div className="chips">
+          <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Де шукати:</span>
+          <label className="check boxed"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Сайти медіа</label>
+          <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label>
+          <label className="check boxed"><input type="checkbox" checked={telegram} disabled={!channels} onChange={(e) => setTelegram(e.target.checked)} /> Telegram-канали · {channels}</label>
+          <Link href="/settings#channels" style={{ fontSize: 14, fontWeight: 600 }}>Керувати каналами</Link>
+        </div>
+        <div className="chips">
+          <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Регіон:</span>
+          {REGIONS.map((r) => (
+            <button key={r} type="button" className={`chip${region === r ? ' on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>{r}</button>
+          ))}
+          <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Новини Львівщини вище в списку</label>
+        </div>
+        <div className="chips">
+          <span className="muted" style={{ fontSize: 14 }}>Швидкі теми:</span>
+          {topics.map((t) => (
+            <button key={t} type="button" className="chip" onClick={() => { setTopic(t); run(t); }}>{t}</button>
+          ))}
+        </div>
+        {err ? <div className="err">{err}</div> : null}
+      </form>
+
+      {busy ? <div className="sub">Шукаю, збираю однакові новини в одну картку й оцінюю, що підходить каналу. Зазвичай 30–90 секунд.</div> : null}
+
+      {hits && !busy ? (
+        <>
+          <div className="head-row">
+            <h2 className="sec">{hits.length ? `${hits.length} подій з ${sourceCount} матеріалів · найкращі зверху` : 'Нічого не знайшлося — спробуйте ширшу тему або довший період'}</h2>
+            <span className="muted">Однакові новини з різних джерел зібрано в одну картку</span>
+          </div>
+          <div className="cols" style={{ gap: 20 }}>
+            <div style={{ flex: '1 1 520px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="grid">
+                {hits.map((h, i) => (
+                  <article key={i} className={`card${open === i ? ' open' : ''}`} style={{ opacity: h.seen ? 0.6 : 1 }}>
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                      <span className={`score${h.score >= 80 ? ' hi' : ''}`}>{h.score}</span>
+                      <h3 style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>{h.title}</h3>
+                    </div>
+                    <div className="chips" style={{ gap: 8 }}>
+                      {h.sources.slice(0, 2).map((s) => (
+                        <a key={s.url} className={`src ${s.type ?? 'media'}`} href={s.url} target="_blank" rel="noopener noreferrer"><i aria-hidden="true" />{s.type === 'telegram' ? `TG · ${s.name}` : s.name}</a>
+                      ))}
+                      <span className="muted">{h.sources.length > 2 ? `+${h.sources.length - 2} · ` : ''}{h.sources.length} {h.sources.length === 1 ? 'джерело' : h.sources.length < 5 ? 'джерела' : 'джерел'}</span>
+                    </div>
+                    {h.why ? <span className="why">{h.why}</span> : null}
+                    {h.seen ? <span className="muted">Вже публікували</span> : null}
+                    <div className="row" style={{ marginTop: 'auto', gap: 8 }}>
+                      <button type="button" className={`btn sm${open === i ? ' on' : ''}`} onClick={() => setOpen(i)}>{open === i ? 'Відкрито' : 'Переглянути'}</button>
+                      <label className="check" style={{ fontSize: 13 }}><input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} /> У дайджест</label>
+                      <button type="button" className="btn link" style={{ marginLeft: 'auto' }} onClick={() => skip(i)}>Не цікаво</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {picked.size ? (
+                <div className="box" style={{ padding: '16px 20px', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <b style={{ fontSize: 16, fontWeight: 600 }} className="num">Вибрано {picked.size}</b>
+                  <span className="sub">Один пост «Головне за тиждень» зі списком новин</span>
+                  <button type="button" className="btn pri" style={{ marginLeft: 'auto' }} disabled={making} onClick={digest}>
+                    {makingId === 'digest' ? <span className="spinner" aria-hidden="true" /> : null}Зробити дайджест
+                  </button>
+                  <button type="button" className="btn" onClick={() => setPicked(new Set())}>Скасувати</button>
+                </div>
+              ) : null}
+            </div>
+            {cur ? (
+              <aside className="box" aria-label="Швидкий перегляд" style={{ flex: '0 1 380px', minWidth: 300, padding: 20, display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 16 }}>
+                <div className="head-row" style={{ alignItems: 'center' }}>
+                  <span className="sub" style={{ fontWeight: 500 }}>Швидкий перегляд</span>
+                  <button type="button" className="btn sm" aria-label="Закрити" onClick={() => setOpen(null)}>×</button>
+                </div>
+                <h2 style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25 }}>{cur.title}</h2>
+                <p className="sub" style={{ margin: 0, lineHeight: 1.5 }}>{cur.summary}</p>
+                {cur.facts.length ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <span className="muted" style={{ fontWeight: 600 }}>Ключові факти</span>
+                    <div className="facts">{cur.facts.map((f) => <div key={f}>{f}</div>)}</div>
+                  </div>
+                ) : null}
+                {cur.numbers.length ? (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {cur.numbers.slice(0, 2).map((n) => <div className="bignum" key={n.value + n.label}><b>{n.value}</b><span>{n.label}</span></div>)}
+                  </div>
+                ) : null}
+                {cur.check ? <div style={{ background: 'var(--bg)', padding: 12, fontSize: 14, lineHeight: 1.5 }}><span className="muted" style={{ fontSize: 14 }}>Перевірити перед публікацією:</span> {cur.check}</div> : null}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="muted" style={{ fontWeight: 600 }}>Джерела · {cur.sources.length}</span>
+                  {cur.sources.map((s) => (
+                    <div key={s.url} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+                      <a href={s.url} target="_blank" rel="noopener noreferrer">{s.type === 'telegram' ? `TG · ${s.name}` : s.name}</a>
+                      <span className="muted">{s.time}</span>
+                    </div>
+                  ))}
+                </div>
+                {TPL_HINT[cur.template] ? (
+                  <div style={{ background: 'var(--bg)', padding: 12, fontSize: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <span style={{ border: '1px solid #8a8a8a', fontWeight: 600, padding: '4px 8px', flex: 'none' }}>{cur.template}</span>
+                    <span>{TPL_HINT[cur.template]}</span>
+                  </div>
+                ) : null}
+                <button type="button" className="btn pri" style={{ minHeight: 48 }} disabled={making} onClick={() => make(open!)}>
+                  {makingId === open ? <span className="spinner" aria-hidden="true" /> : null}
+                  {makingId === open ? 'Пишу пост' : 'Зробити пост'}
+                </button>
+              </aside>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </>
+  );
+}

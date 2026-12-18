@@ -1,0 +1,247 @@
+'use server';
+
+import { cookies } from 'next/headers';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { NAME_COOKIE } from '@/lib/auth';
+import {
+  addCustomDate,
+  createDraft,
+  deleteCustomDate,
+  deleteDraft,
+  getDraft,
+  getSettings,
+  markSeen,
+  saveSettings,
+  seenUrls,
+  updateDraft,
+  type CardFields,
+  type Format,
+  type Settings,
+  type Status,
+  type Template,
+} from '@/lib/db';
+import { rewrite, searchNews, writeDigest, writeFromEvent, writeGreeting, type FoundEvent } from '@/lib/ai';
+import { channelHandle, fetchChannels } from '@/lib/telegram';
+import { draftFromEvent } from '@/lib/morning';
+import { publishDraft } from '@/lib/publish';
+import { kyivLocalToIso } from '@/lib/dates';
+
+async function me() {
+  const v = (await cookies()).get(NAME_COOKIE)?.value;
+  return v ? decodeURIComponent(v) : null;
+}
+
+type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+async function safe<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    const msg = (e as Error).message || 'Помилка';
+    if (msg === 'NEXT_REDIRECT' || (e as { digest?: string }).digest?.startsWith('NEXT_REDIRECT')) throw e;
+    return { ok: false, error: msg };
+  }
+}
+
+// ---------- search ----------
+export type SearchInput = {
+  topic: string;
+  period: string;
+  region: string;
+  lvivFirst: boolean;
+  web: boolean;
+  official: boolean;
+  telegram: boolean;
+};
+
+export type SearchHit = FoundEvent & { seen: boolean };
+
+export async function searchAction(p: SearchInput): Promise<Result<SearchHit[]>> {
+  return safe(async () => {
+    if (!p.topic.trim()) throw new Error('Напишіть тему');
+    const s = await getSettings();
+    const seen = await seenUrls();
+    const hours = p.period.includes('24') ? 30 : p.period.includes('3') ? 80 : 180;
+    const telegram = p.telegram && s.channels.length ? await fetchChannels(s.channels, Date.now() - hours * 3600 * 1000) : null;
+    const found = await searchNews({
+      topic: p.topic,
+      period: p.period,
+      region: p.region,
+      lvivFirst: p.lvivFirst,
+      web: p.web,
+      official: p.official,
+      telegram,
+      exclude: [...seen.keys()].filter((u) => seen.get(u) === 'used'),
+      settings: s,
+    });
+    return found
+      .filter((e) => !e.sources.some((x) => seen.get(x.url) === 'skip'))
+      .map((e) => ({ ...e, seen: e.sources.some((x) => seen.get(x.url) === 'used') }));
+  });
+}
+
+export async function skipAction(urls: string[]) {
+  await Promise.all(urls.map((u) => markSeen(u, 'skip')));
+}
+
+export async function postFromNewsAction(ev: FoundEvent): Promise<Result<number>> {
+  const r = await safe(async () => (await draftFromEvent(ev, await me(), 'search')).id);
+  if (r.ok) redirect(`/drafts/${r.data}`);
+  return r;
+}
+
+export async function digestAction(events: FoundEvent[]): Promise<Result<number>> {
+  const r = await safe(async () => {
+    if (events.length < 2) throw new Error('Виберіть щонайменше дві новини');
+    const s = await getSettings();
+    const w = await writeDigest(events, s);
+    const d = await createDraft({
+      kind: 'digest',
+      author: await me(),
+      origin: 'search',
+      title: w.headline || 'Головне за тиждень',
+      sources: events.flatMap((e) => e.sources.slice(0, 1)),
+      headline: w.headline || 'Головне за тиждень',
+      tag: w.tag || 'ДАЙДЖЕСТ',
+      template: 'A',
+      text: w.text,
+      fields: w.fields,
+    });
+    return d.id;
+  });
+  if (r.ok) redirect(`/drafts/${r.data}`);
+  return r;
+}
+
+// ---------- own event ----------
+export type EventInput = { type: string; date: string; title: string; notes: string; thanks: string; quote: string; photos: string[] };
+
+export async function eventAction(e: EventInput): Promise<Result<number>> {
+  const r = await safe(async () => {
+    if (!e.title.trim() && !e.notes.trim()) throw new Error('Напишіть назву або нотатки');
+    const s = await getSettings();
+    const w = await writeFromEvent({ ...e, photos: e.photos.length }, s);
+    const d = await createDraft({
+      kind: 'event',
+      author: await me(),
+      origin: 'event',
+      title: e.title || w.headline,
+      headline: w.headline || e.title,
+      tag: w.tag,
+      template: w.template,
+      text: w.text,
+      fields: { ...w.fields, label: w.fields.label || `${e.type} · ${e.date}`.toUpperCase(), quote: w.fields.quote || e.quote || undefined },
+      photos: e.photos,
+    });
+    return d.id;
+  });
+  if (r.ok) redirect(`/drafts/${r.data}`);
+  return r;
+}
+
+// ---------- greetings ----------
+export async function greetingAction(name: string, dateLabel: string): Promise<Result<number>> {
+  const r = await safe(async () => {
+    const s = await getSettings();
+    const w = await writeGreeting(name, dateLabel, s);
+    const d = await createDraft({
+      kind: 'greeting',
+      author: await me(),
+      origin: 'calendar',
+      title: name,
+      headline: w.headline || name,
+      tag: 'СВЯТО',
+      template: 'E',
+      text: w.text,
+      fields: { ...w.fields, date: dateLabel },
+    });
+    return d.id;
+  });
+  if (r.ok) redirect(`/drafts/${r.data}`);
+  return r;
+}
+
+export async function addDateAction(form: FormData) {
+  const date = String(form.get('date') || '');
+  const name = String(form.get('name') || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && name) await addCustomDate(date.slice(5), name);
+  revalidatePath('/calendar');
+}
+
+export async function deleteDateAction(id: number) {
+  await deleteCustomDate(id);
+  revalidatePath('/calendar');
+}
+
+// ---------- drafts ----------
+export type DraftPatch = { headline?: string; tag?: string; template?: Template; format?: Format; text?: string; fields?: CardFields; photos?: string[] };
+
+export async function saveDraftAction(id: number, patch: DraftPatch): Promise<Result<string>> {
+  return safe(async () => {
+    const d = await updateDraft(id, patch);
+    if (!d) throw new Error('Чернетку не знайдено');
+    return d.updated_at;
+  });
+}
+
+export async function rewriteAction(id: number, instruction: string): Promise<Result<{ text: string; headline: string; template: Template; fields: CardFields; updated_at: string }>> {
+  return safe(async () => {
+    const d = await getDraft(id);
+    if (!d) throw new Error('Чернетку не знайдено');
+    const s = await getSettings();
+    const w = await rewrite(d, instruction, s);
+    const n = await updateDraft(id, { text: w.text, headline: w.headline || d.headline, template: w.template, fields: { ...d.fields, ...w.fields } });
+    return { text: n!.text, headline: n!.headline, template: n!.template, fields: n!.fields, updated_at: n!.updated_at };
+  });
+}
+
+export async function statusAction(id: number, status: Status, note?: string): Promise<Result<Status>> {
+  return safe(async () => {
+    const d = await updateDraft(id, { status, note: note ?? null, ...(status !== 'scheduled' ? { scheduled_at: null } : {}) });
+    revalidatePath('/');
+    return d!.status;
+  });
+}
+
+export async function scheduleAction(id: number, local: string): Promise<Result<string>> {
+  return safe(async () => {
+    if (!local) throw new Error('Оберіть дату й час');
+    const iso = kyivLocalToIso(local);
+    if (new Date(iso) < new Date()) throw new Error('Цей час уже минув');
+    await updateDraft(id, { status: 'scheduled', scheduled_at: iso, note: null });
+    revalidatePath('/calendar');
+    return iso;
+  });
+}
+
+export async function publishAction(id: number): Promise<Result<string>> {
+  return safe(async () => {
+    const d = await getDraft(id);
+    if (!d) throw new Error('Чернетку не знайдено');
+    if (!d.text.trim()) throw new Error('Текст посту порожній');
+    const n = await publishDraft(d);
+    revalidatePath('/');
+    return n!.published_at!;
+  });
+}
+
+export async function deleteDraftAction(id: number) {
+  await deleteDraft(id);
+  revalidatePath('/drafts');
+  redirect('/drafts');
+}
+
+// ---------- settings ----------
+export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
+  return safe(async () => {
+    await saveSettings({
+      ...s,
+      topics: s.topics.map((t) => t.trim()).filter(Boolean),
+      channels: [...new Set(s.channels.map(channelHandle).filter(Boolean))],
+      trusted: s.trusted.map((t) => t.trim()).filter(Boolean),
+      blocked: s.blocked.map((t) => t.trim()).filter(Boolean),
+    });
+    revalidatePath('/', 'layout');
+    return true as const;
+  });
+}

@@ -69,7 +69,7 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     const range = searchWindow(p.hours);
     const [telegram, { articles, failed }] = await Promise.all([
       p.telegram && s.channels.length ? collectTelegram(s.channels, range) : null,
-      collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()]),
+      collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()], s.feedTrust),
     ]);
     if (p.rss && !p.web && !p.official && !p.telegram) {
       const { ranks, mode } = await rankRss(articles, p.topic);
@@ -267,6 +267,10 @@ export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
       topics: s.topics.map((t) => t.trim()).filter(Boolean),
       channels: [...new Set(s.channels.map(channelHandle).filter(Boolean))],
       feeds: feeds.filter(f => s.feeds?.includes(f.url)).map(f => f.url),
+      feedTrust: Object.fromEntries(feeds.map(({url}) => {
+        const value = s.feedTrust?.[url];
+        return [url, Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 50];
+      })),
       trusted: s.trusted.map((t) => t.trim()).filter(Boolean),
       blocked: s.blocked.map((t) => t.trim()).filter(Boolean),
     });

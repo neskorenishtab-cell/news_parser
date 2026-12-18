@@ -1,6 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFeed, shortlist } from '../lib/rss.ts';
+import { downloadBatch } from '../lib/rss.ts';
+import { feeds } from '../lib/feed-catalog.ts';
+
+test('catalog URLs are distinct HTTPS endpoints with a category', () => {
+  assert.equal(new Set(feeds.map(f => f.url)).size, feeds.length);
+  assert.ok(feeds.every(f => f.category && new URL(f.url).protocol === 'https:'));
+});
+
+test('a slow or failed feed does not reorder results or exceed six simultaneous downloads', async () => {
+  let running = 0, peak = 0;
+  const results = await downloadBatch(feeds, async f => {
+    peak = Math.max(peak, ++running);
+    await new Promise(resolve => setImmediate(resolve));
+    running--;
+    if (f === feeds[2]) throw Error('offline');
+    return [f.name];
+  });
+  assert.equal(peak, 6);
+  assert.equal(results[2].failed,true);
+  assert.equal(results.at(-1).articles[0],feeds.at(-1).name);
+});
+
+test('editorial trust breaks topical ties without displacing a better match', () => {
+  const articles = ['Львів','Львів','Львів ветерани'].map((title,i) => ({ title,feed:String(i),url:String(i),summary:'',published:'2026' }));
+  assert.deepEqual(shortlist(articles,'Львів ветерани',[],{'1':95,'2':0}).map(a=>a.url),['2','1','0']);
+});
 import { filterSources, searchWindow } from '../lib/search-period.ts';
 
 const feed = { name: 'Видання', url: 'https://example.org/feed' };

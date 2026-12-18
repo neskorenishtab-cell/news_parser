@@ -49,12 +49,29 @@ export async function downloadFeed(feed: Feed) {
   return parseFeed(Buffer.concat(chunks).toString('utf8'), feed);
 }
 
-export function shortlist(articles: Article[], topic: string, exclude: string[]) {
+export async function downloadBatch(active: Feed[], download = downloadFeed) {
+  const queue = active.entries();
+  const results: {articles: Article[]; checked: string; failed: boolean}[] = [];
+  async function worker() {
+    for (const [index, feed] of queue) {
+      try {
+        const articles = await download(feed);
+        results[index] = { articles, checked: new Date().toISOString(), failed: false };
+      } catch {
+        results[index] = { articles: [], checked: new Date().toISOString(), failed: true };
+      }
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(6, active.length)}, worker));
+  return results;
+}
+
+export function shortlist(articles: Article[], topic: string, exclude: string[], trust: Record<string, number> = {}) {
   const used = new Set(exclude);
   const words = [...new Set(topic.toLowerCase().match(/[\p{L}\d]{3,}/gu))].slice(0, 30);
   return articles.filter(a => !used.has(a.url)).map(a => {
     const text = (a.title + ' ' + a.summary).toLowerCase();
     return { a, rank: words.filter(w => text.includes(w.length >= 6 ? w.slice(0, -2) : w)).length };
-  }).sort((x, y) => y.rank - x.rank || y.a.published.localeCompare(x.a.published))
+  }).sort((x, y) => y.rank - x.rank || (trust[y.a.feed] ?? 50) - (trust[x.a.feed] ?? 50) || y.a.published.localeCompare(x.a.published))
     .slice(0, 30).map(({ a }) => ({ ...a, summary: a.summary.slice(0, 350) }));
 }

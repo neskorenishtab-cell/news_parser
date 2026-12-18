@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { storeArticles, archivedArticles, storePosts, archivedPosts } from '../lib/archive.ts';
+import { storeArticles, archivedArticles, storePosts, archivedPosts, recordChecks, feedHealth } from '../lib/archive.ts';
 
 const db = new PGlite();
 const query = async (strings, ...args) => {
@@ -11,6 +11,16 @@ const query = async (strings, ...args) => {
 const published = '2026-12-18T12:00:00.000Z';
 const range = { since: Date.parse(published) - 3600000, until: Date.parse(published) };
 test.after(async () => db.close());
+
+test('a failed feed retains the last successful check, even for overlapping runs', async () => {
+  const failed = '2026-12-18T12:30:00.000Z';
+  await recordChecks(query, [{url:'one', checked:failed, count:null}]);
+  await recordChecks(query, [{url:'one', checked:published, count:4}]);
+  assert.deepEqual(await feedHealth(query), [{url:'one', checked:failed, count:null, success:published}]);
+  const later = '2026-12-18T13:00:00.000Z';
+  await recordChecks(query, [{url:'one', checked:later, count:0}]);
+  assert.deepEqual(await feedHealth(query), [{url:'one', checked:later, count:0, success:later}]);
+});
 
 test('RSS archive retains rows across retries and outages, filters by time and selected feeds', async () => {
   const a = { feed:'one', url:'https://example.org/1', title:'Заголовок', summary:'Опис', published };

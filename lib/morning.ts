@@ -33,7 +33,7 @@ export async function morningDigest(limit = 4) {
   const range = searchWindow(24);
   const [telegram, { articles, failed }] = await Promise.all([
     s.channels.length ? collectTelegram(s.channels, range) : null,
-    collectFeeds(s.feeds, range, s.topics.join('; '), [...seen.keys()]),
+    collectFeeds(s.feeds, range, s.topics.join('; '), [...seen.keys()], s.feedTrust),
   ]);
   if (failed.length) console.warn('RSS unavailable', failed);
   if (telegram?.warnings.length) console.warn('Telegram', telegram.warnings);

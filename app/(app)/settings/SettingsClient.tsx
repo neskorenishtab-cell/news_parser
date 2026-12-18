@@ -1,7 +1,8 @@
 'use client';
 import { useState, useTransition } from 'react';
 import type { Settings, Template } from '@/lib/db';
-import { feeds } from '@/lib/feed-catalog';
+import type { FeedHealth } from '@/lib/archive';
+import FeedPanel from './FeedPanel';
 import { saveSettingsAction } from '../../actions';
 
 const TPL: { id: Template; name: string; when: string }[] = [
@@ -16,7 +17,7 @@ const TPL: { id: Template; name: string; when: string }[] = [
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-export default function SettingsClient({ initial }: { initial: Settings }) {
+export default function SettingsClient({ initial, health }: { initial: Settings; health: FeedHealth[] | null }) {
   const [s, setS] = useState(initial);
   const [topics, setTopics] = useState(initial.topics.join('\n'));
   const [channels, setChannels] = useState(initial.channels.map((c) => `t.me/${c}`).join('\n'));
@@ -68,13 +69,6 @@ export default function SettingsClient({ initial }: { initial: Settings }) {
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2 className="sec">Теми для пошуку і ранкової добірки</h2>
           <label className="field">По одній на рядок<textarea rows={6} value={topics} onChange={(e) => setTopics(e.target.value)} /></label>
-          <h2 className="sec" id="feeds">RSS для пошуку й ранкової добірки</h2>
-          <span className="sub">Позначте видання й збережіть налаштування. Під час пошуку матеріали зі стрічок зберігатимуться в базі.</span>
-          {feeds.map(f => <label className="check" key={f.url}>
-            <input type="checkbox" checked={s.feeds.includes(f.url)} onChange={e => setS({ ...s,
-              feeds: e.target.checked ? [...s.feeds, f.url] : s.feeds.filter(url => url !== f.url),
-            })} /> {f.name}
-          </label>)}
           <h2 className="sec" id="channels">Telegram-канали — джерела</h2>
           <span className="sub">Лише публічні канали. По одному на рядок: t.me/назва або @назва.</span>
           <label className="field"><textarea rows={8} value={channels} onChange={(e) => setChannels(e.target.value)} /></label>
@@ -84,6 +78,11 @@ export default function SettingsClient({ initial }: { initial: Settings }) {
             <label className="field" style={{ flex: '1 1 200px' }}>Не беремо<textarea rows={6} value={blocked} onChange={(e) => setBlocked(e.target.value)} /></label>
           </div>
         </section>
+      </div>
+      <FeedPanel settings={s} onChange={setS} health={health} />
+      <div className="row">
+        <button className="btn pri" disabled={busy} type="button" onClick={save}>Зберегти для всієї команди</button>
+        <span role="status">{msg}</span>
       </div>
     </>
   );

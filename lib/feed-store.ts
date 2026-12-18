@@ -1,24 +1,31 @@
 import { sql } from './db';
-import { archivedArticles, archivedPosts, storeArticles, storePosts } from './archive';
+import { archivedArticles, archivedPosts, storeArticles, storePosts, recordChecks } from './archive';
 import { feeds } from './feed-catalog';
-import { downloadFeed, shortlist } from './rss';
+import { downloadBatch, shortlist } from './rss';
 import type { SearchWindow } from './search-period';
 import { channelHandle, fetchChannels } from './telegram';
 
 export async function refreshFeeds(selected: string[]) {
   const active = feeds.filter(f => selected.includes(f.url));
   if (!active.length) return { active: [], failed: [], received: 0, changed: 0 };
-  const results = await Promise.allSettled(active.map(downloadFeed));
-  const failed = active.filter((_, i) => results[i].status === 'rejected').map(f => f.name);
-  const articles = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
-  const changed = await storeArticles(sql(), articles);
+  const results = await downloadBatch(active);
+  const failed = active.filter((_, i) => results[i].failed).map(f => f.name);
+  const articles = results.flatMap(r => r.articles);
+  await recordChecks(sql(), results.map((r,i) => ({
+    url: active[i].url, checked: r.checked, count: r.failed ? null : r.articles.length,
+  })));
+  let changed = 0;
+  for (let i = 0; i < articles.length; i += 250) {
+    changed += await storeArticles(sql(), articles.slice(i, i + 250));
+  }
+  if (!articles.length) await storeArticles(sql(), []);
   return { active: active.map(f => f.url), failed, received: articles.length, changed };
 }
 
-export async function collectFeeds(selected: string[], range: SearchWindow, topic: string, exclude: string[]) {
+export async function collectFeeds(selected: string[], range: SearchWindow, topic: string, exclude: string[], trust: Record<string, number>) {
   const {active, failed} = await refreshFeeds(selected);
   const saved = active.length ? await archivedArticles(sql(), active, range) : [];
-  return { articles: shortlist(saved, topic, exclude), failed };
+  return { articles: shortlist(saved, topic, exclude, trust), failed };
 }
 
 export async function refreshTelegram(channels: string[], range: SearchWindow) {

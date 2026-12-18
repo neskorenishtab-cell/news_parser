@@ -5,6 +5,35 @@ import type { TgPost } from './telegram';
 
 type Query = ReturnType<typeof sql>;
 
+export type FeedCheck = { url: string; checked: string; count: number | null };
+export type FeedHealth = FeedCheck & { success: string | null };
+
+async function ensureHealth(q: Query) {
+  await q`CREATE TABLE IF NOT EXISTS feed_health (
+    url text PRIMARY KEY, checked timestamptz NOT NULL, success timestamptz, count integer
+  )`;
+}
+
+export async function recordChecks(q: Query, checks: FeedCheck[]) {
+  if (!checks.length) return;
+  await ensureHealth(q);
+  await q`INSERT INTO feed_health (url, checked, success, count)
+    SELECT url, checked, CASE WHEN count IS NOT NULL THEN checked END, count
+    FROM jsonb_to_recordset(${JSON.stringify(checks)}::jsonb)
+    AS checks(url text, checked timestamptz, count integer)
+    ON CONFLICT (url) DO UPDATE SET
+      checked = greatest(feed_health.checked, EXCLUDED.checked),
+      success = greatest(feed_health.success, EXCLUDED.success),
+      count = CASE WHEN EXCLUDED.checked >= feed_health.checked THEN EXCLUDED.count ELSE feed_health.count END`;
+}
+
+export async function feedHealth(q: Query): Promise<FeedHealth[]> {
+  await ensureHealth(q);
+  const rows = await q`SELECT url, checked, success, count FROM feed_health` as FeedHealth[];
+  return rows.map(r => ({ ...r, checked: new Date(r.checked).toISOString(),
+    success: r.success ? new Date(r.success).toISOString() : null }));
+}
+
 export async function storeArticles(q: Query, articles: Article[]) {
   await q`CREATE TABLE IF NOT EXISTS feed_articles (
     feed text NOT NULL, url text NOT NULL, title text NOT NULL, summary text NOT NULL,

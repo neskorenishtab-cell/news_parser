@@ -49,6 +49,7 @@ export type Settings = {
   topics: string[];
   channels: string[];
   feeds: string[];
+  feedTrust: Record<string, number>;
   trusted: string[];
   blocked: string[];
   footer: string;
@@ -70,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   topics: ['Ветерани і військові', 'Повернення полонених', 'Правовий захист', 'Молодь і патріотичне виховання', 'Львів — громада'],
   channels: [],
   feeds: [],
+  feedTrust: {},
   trusted: ['Суспільне', 'Укрінформ', 'Zaxid.net', 'Львівська ОВА'],
   blocked: ['анонімні Telegram-канали'],
   footer: 't.me/zakhyst_lviv',

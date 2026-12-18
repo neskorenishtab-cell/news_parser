@@ -31,7 +31,9 @@ import { rankRss } from '@/lib/rss-rank';
 import { channelKey, intervalFor } from '@/lib/source-policy';
 import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
 import { groupEvents, urlKey, type EventInfo } from '@/lib/events';
-import { readCitations, type Citation } from '@/lib/article';
+import { readCitations, readFeedText, type Citation } from '@/lib/article';
+import { checkFacts, type Evidence, type FactReport } from '@/lib/fact-check';
+import { evidenceRows } from '@/lib/archive';
 import { sql } from '@/lib/db';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
@@ -109,6 +111,32 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, channels: telegram ? {
       total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
     } : undefined };
+  });
+}
+
+export async function checkDraftAction(id:number, text:string): Promise<Result<FactReport>> {
+  return safe(async () => {
+    if (typeof text !== 'string' || !text.trim() || text.length > 20000)
+      throw new Error('Для перевірки потрібно від 1 до 20 000 символів');
+    const draft = await getDraft(id);
+    if (!draft) throw new Error('Чернетку не знайдено');
+    const urls = [...new Set(draft.sources.map(s=>s.url))];
+    const {articles,posts} = await evidenceRows(sql(),urls);
+    const archived = new Set([...articles,...posts].map(a=>a.url));
+    const selected = urls.filter(url=>archived.has(url)).slice(0,5);
+    const evidence = await Promise.all(selected.map(async (url):Promise<Evidence>=>{
+      const post = posts.find(p=>p.url===url);
+      if (post) return {name:'@'+post.channel,url,kind:'Архів Telegram',body:post.text};
+      const row = articles.find(a=>a.url===url)!;
+      const feed = feeds.find(f=>f.url===row.feed);
+      const body = feed ? await readFeedText(url,feed.url).catch(()=>'') : '';
+      return {name:feed?.name ?? 'RSS',url,kind:body?'Стаття':'Анонс RSS',body:body || row.title+'\n'+row.summary};
+    }));
+    for (const url of urls) {
+      if (!selected.includes(url)) evidence.push({name:draft.sources.find(s=>s.url===url)!.name,
+        url,kind:'Без тексту',body:''});
+    }
+    return checkFacts(text,evidence,urls);
   });
 }
 

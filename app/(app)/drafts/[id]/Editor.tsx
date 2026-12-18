@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import PhotoPicker from '@/components/PhotoPicker';
 import StatusBadge from '@/components/StatusBadge';
+import FactPanel from './FactPanel';
 import type { CardFields, Draft, Format, Status, Template } from '@/lib/db';
 import { isoToKyivLocal, kyivDateTimeLabel } from '@/lib/dates';
 import { deleteDraftAction, publishAction, rewriteAction, saveDraftAction, scheduleAction, statusAction, type DraftPatch } from '../../../actions';
@@ -144,6 +145,10 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
   };
 
   const channel = process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL ?? 'zakhyst_lviv';
+  const checkText = [d.text,d.headline || d.title,...FIELDS[d.template].map(({key})=>{
+    const value = d.fields[key];
+    return key === 'quote' && value ? '«'+value+'»' : value;
+  })].filter(Boolean).join('\n');
   const stepIdx = d.status === 'scheduled' ? 2 : STEPS.findIndex((s) => s.s === d.status);
   const img = `/api/card/${d.id}?fmt=${d.format}&v=${encodeURIComponent(version)}`;
   const B = (key: string) => (busy && busyKey === key ? <span className="spinner" aria-hidden="true" /> : null);
@@ -243,6 +248,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             </div>
           ) : null}
 
+          {d.sources.length > 0 && <FactPanel key={checkText} id={d.id} text={checkText} />}
           <div className="box" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="head-row" style={{ alignItems: 'center' }}>
               <b style={{ fontSize: 16, fontWeight: 600 }}>Погодження і публікація</b>

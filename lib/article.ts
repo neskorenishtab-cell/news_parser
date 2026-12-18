@@ -1,6 +1,7 @@
 import { load } from 'cheerio';
 
 const selectors = new Map([
+  ['armyinform.com.ua', '.single-content'],
   ['zaxid.net', '.article_wrap_main_content'],
   ['www.ukrinform.ua', '.newsText'],
   ['www.pravda.com.ua', '.post_text, .post__text, .article_content'],
@@ -92,12 +93,23 @@ export async function readArticle(url: string) {
   return page ? extractArticle(page.html,new URL(page.url).hostname) : '';
 }
 
-export async function readCitations(url:string, feedUrl:string) {
+async function archivedPage(url:string, feedUrl:string) {
   const host = new URL(feedUrl).hostname;
   const page = await fetchPage(url,raw => {
     const u = new URL(raw);
     return u.protocol === 'https:' && u.hostname === host && !u.username && !u.password && !u.port;
   });
+  return page || null;
+}
+
+export async function readFeedText(url:string, feedUrl:string) {
+  const page = await archivedPage(url,feedUrl);
+  return page ? extractArticle(page.html,new URL(page.url).hostname) : '';
+}
+
+export async function readCitations(url:string, feedUrl:string) {
+  const host = new URL(feedUrl).hostname;
+  const page = await archivedPage(url,feedUrl);
   if (!page) return null;
   const {root} = articleRoot(page.html,host);
   if (!root.find('p').length) return null;

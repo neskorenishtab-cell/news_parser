@@ -5,6 +5,17 @@ import type { TgPost } from './telegram';
 
 type Query = ReturnType<typeof sql>;
 
+export async function evidenceRows(q: Query, urls: string[]) {
+  // Older projects may not have either archive yet.
+  const [tables] = await q`SELECT to_regclass('feed_articles') IS NOT NULL AS rss,
+    to_regclass('telegram_posts') IS NOT NULL AS tg` as {rss:boolean;tg:boolean}[];
+  const articles = tables.rss ? await q`SELECT url, feed, title, summary FROM feed_articles
+    WHERE url = ANY(${urls}::text[])` as Pick<Article,'url'|'feed'|'title'|'summary'>[] : [];
+  const posts = tables.tg ? await q`SELECT url, channel, body AS text FROM telegram_posts
+    WHERE url = ANY(${urls}::text[])` as Pick<TgPost,'url'|'channel'|'text'>[] : [];
+  return {articles,posts};
+}
+
 export type FeedCheck = { url: string; checked: string; count: number | null };
 export type FeedHealth = FeedCheck & { success: string | null };
 

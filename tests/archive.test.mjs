@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { evidenceRows } from '../lib/archive.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { storeArticles, archivedArticles, storePosts, archivedPosts, recordChecks, feedHealth } from '../lib/archive.ts';
@@ -11,6 +12,10 @@ const query = async (strings, ...args) => {
 const published = '2026-12-18T12:00:00.000Z';
 const range = { since: Date.parse(published) - 3600000, until: Date.parse(published) };
 test.after(async () => db.close());
+
+test('fact checking works before archive creation', async()=>{
+  assert.deepEqual(await evidenceRows(query,['https://example.org/news']),{articles:[],posts:[]});
+});
 
 test('a failed feed retains the last successful check, even for overlapping runs', async () => {
   const failed = '2026-12-18T12:30:00.000Z';
@@ -47,4 +52,12 @@ test('Telegram archive updates edited posts, batches inserts, and preserves earl
   assert.equal(saved.find(p=>p.url===posts[0].url).text,'Оновлено');
   assert.deepEqual(await archivedPosts(query,['other'],range),[]);
   assert.deepEqual(await archivedPosts(query,['news'],{...range,until:range.until-1}),[]);
+});
+
+test('evidence query returns only the requested archive URLs', async()=>{
+  const urls=['https://example.org/1','https://t.me/news/0'];
+  const {articles,posts} = await evidenceRows(query,urls);
+  assert.ok(articles.length && articles.every(a=>a.url===urls[0]));
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].text,'Оновлено');
 });

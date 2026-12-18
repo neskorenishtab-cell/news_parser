@@ -1,8 +1,8 @@
 import { createDraft, getSettings, seenUrls, type Template } from './db';
 import { searchNews, writeFromNews, type FoundEvent } from './ai';
-import { fetchChannels, selectPosts } from './telegram';
+import { selectPosts } from './telegram';
 import { searchWindow } from './search-period';
-import { collectFeeds } from './feed-store';
+import { collectFeeds, collectTelegram } from './feed-store';
 
 export function enabledTemplates(auto: Record<Template, boolean>): Template[] {
   return (Object.keys(auto) as Template[]).filter((k) => auto[k]);
@@ -32,7 +32,7 @@ export async function morningDigest(limit = 4) {
   const seen = await seenUrls();
   const range = searchWindow(24);
   const [telegram, { articles, failed }] = await Promise.all([
-    s.channels.length ? fetchChannels(s.channels, range) : null,
+    s.channels.length ? collectTelegram(s.channels, range) : null,
     collectFeeds(s.feeds, range, s.topics.join('; '), [...seen.keys()]),
   ]);
   if (failed.length) console.warn('RSS unavailable', failed);

@@ -22,10 +22,10 @@ import {
   type Template,
 } from '@/lib/db';
 import { rewrite, searchNews, writeDigest, writeFromEvent, writeGreeting, type FoundEvent } from '@/lib/ai';
-import { channelHandle, fetchChannels, selectPosts } from '@/lib/telegram';
+import { channelHandle, selectPosts } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
-import { collectFeeds } from '@/lib/feed-store';
+import { collectFeeds, collectTelegram } from '@/lib/feed-store';
 import { rankRss } from '@/lib/rss-rank';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
@@ -68,7 +68,7 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     const seen = await seenUrls();
     const range = searchWindow(p.hours);
     const [telegram, { articles, failed }] = await Promise.all([
-      p.telegram && s.channels.length ? fetchChannels(s.channels, range) : null,
+      p.telegram && s.channels.length ? collectTelegram(s.channels, range) : null,
       collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()]),
     ]);
     if (p.rss && !p.web && !p.official && !p.telegram) {

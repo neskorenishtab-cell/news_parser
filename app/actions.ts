@@ -36,7 +36,9 @@ import { checkFacts, type Evidence, type FactReport } from '@/lib/fact-check';
 import { evidenceRows } from '@/lib/archive';
 import type { Review } from '@/lib/claim-review';
 import { sourceRelations } from '@/lib/source-relations';
-import { sql } from '@/lib/db';
+import { sql, ensureSchema } from '@/lib/db';
+import { history, saveContent, type Content } from '@/lib/versions';
+import { headlines } from '@/lib/ai';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -281,22 +283,41 @@ export async function deleteDateAction(id: number) {
 // ---------- drafts ----------
 export type DraftPatch = { headline?: string; tag?: string; template?: Template; format?: Format; text?: string; fields?: CardFields; photos?: string[] };
 
-export async function saveDraftAction(id: number, patch: DraftPatch): Promise<Result<string>> {
+export async function saveDraftAction(id: number, patch: DraftPatch, expected:number) {
   return safe(async () => {
-    const d = await updateDraft(id, patch);
-    if (!d) throw new Error('Чернетку не знайдено');
-    return d.updated_at;
+    await ensureSchema();
+    return saveContent(sql(),id,expected,patch,await me());
   });
 }
 
-export async function rewriteAction(id: number, instruction: string): Promise<Result<{ text: string; headline: string; template: Template; fields: CardFields; updated_at: string }>> {
+export async function versionsAction(id:number,before:number) {
+  return safe(async()=>{
+    await ensureSchema();
+    return history(sql(),id,before);
+  });
+}
+
+async function editable(id:number,expected:number) {
+  const d = await getDraft(id);
+  if (!d || d.status==='published' || d.revision!==expected) throw new Error('Версія змінилася. Оновіть сторінку.');
+  return d;
+}
+
+export async function headlinesAction(id:number,expected:number) {
+  return safe(async()=>{
+    const d=await editable(id,expected);
+    if (!d.text.trim()) throw new Error('Додайте текст поста');
+    return headlines(d.text,await getSettings());
+  });
+}
+
+export async function rewriteAction(id: number, instruction: string, expected:number):Promise<Result<Content>> {
   return safe(async () => {
-    const d = await getDraft(id);
-    if (!d) throw new Error('Чернетку не знайдено');
+    const d = await editable(id,expected);
     const s = await getSettings();
     const w = await rewrite(d, instruction, s);
-    const n = await updateDraft(id, { text: w.text, headline: w.headline || d.headline, template: w.template, fields: { ...d.fields, ...w.fields } });
-    return { text: n!.text, headline: n!.headline, template: n!.template, fields: n!.fields, updated_at: n!.updated_at };
+    return { text:w.text,headline:w.headline || d.headline,template:w.template,fields:{...d.fields,...w.fields},
+      tag:d.tag,format:d.format,photos:d.photos };
   });
 }
 

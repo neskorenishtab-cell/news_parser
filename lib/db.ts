@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { defaults, type Weights } from './editorial';
 import type { PreviousNews } from './events';
+import { ensureVersions } from './versions';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
@@ -24,6 +25,7 @@ export type CardFields = {
 
 export type Draft = {
   id: number;
+  revision: number;
   created_at: string;
   updated_at: string;
   kind: Kind;
@@ -119,6 +121,7 @@ export function ensureSchema() {
         tg_message_id bigint,
         note text
       )`;
+      await ensureVersions(q);
       await q`CREATE TABLE IF NOT EXISTS seen (url text PRIMARY KEY, reason text NOT NULL DEFAULT 'used', at timestamptz NOT NULL DEFAULT now())`;
       await q`CREATE TABLE IF NOT EXISTS custom_dates (id serial PRIMARY KEY, md text NOT NULL, name text NOT NULL)`;
     })().catch((e) => {
@@ -191,15 +194,12 @@ export async function createDraft(d: Partial<Draft>): Promise<Draft> {
   return toDraft(rows[0]);
 }
 
-export async function updateDraft(id: number, d: Partial<Draft>): Promise<Draft | null> {
+export async function updateDraft(id: number, d: Partial<Pick<Draft,'status'|'scheduled_at'|'published_at'|'tg_message_id'|'note'>>): Promise<Draft | null> {
   const cur = await getDraft(id);
   if (!cur) return null;
   const n = { ...cur, ...d };
   const rows = (await sql()`UPDATE drafts SET
-      updated_at = now(), kind = ${n.kind}, status = ${n.status}, author = ${n.author}, origin = ${n.origin},
-      title = ${n.title}, sources = ${JSON.stringify(n.sources)}::jsonb, headline = ${n.headline}, tag = ${n.tag},
-      template = ${n.template}, format = ${n.format}, text = ${n.text}, fields = ${JSON.stringify(n.fields)}::jsonb,
-      photos = ${JSON.stringify(n.photos)}::jsonb, scheduled_at = ${n.scheduled_at}, published_at = ${n.published_at},
+      updated_at = now(), status = ${n.status}, scheduled_at = ${n.scheduled_at}, published_at = ${n.published_at},
       tg_message_id = ${n.tg_message_id}, note = ${n.note}
     WHERE id = ${id} RETURNING *`) as Row[];
   return toDraft(rows[0]);

@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import PhotoPicker from '@/components/PhotoPicker';
 import StatusBadge from '@/components/StatusBadge';
 import FactPanel from './FactPanel';
+import { postFormats } from '@/lib/post-tools';
+import type { Content, Revision } from '@/lib/versions';
+import { versionsAction, headlinesAction } from '../../../actions';
 import type { CardFields, Draft, Format, Status, Template } from '@/lib/db';
 import { isoToKyivLocal, kyivDateTimeLabel } from '@/lib/dates';
 import { deleteDraftAction, publishAction, rewriteAction, saveDraftAction, scheduleAction, statusAction, type DraftPatch } from '../../../actions';
@@ -33,7 +36,7 @@ const FIELDS: Record<Template, { key: keyof CardFields; label: string; ph?: stri
   F: [{ key: 'label', label: 'Рядок над заголовком', ph: 'ДИСКУСІЙНИЙ КЛУБ · 17 ГРУДНЯ' }],
   G: [{ key: 'number', label: 'Число', ph: '502' }, { key: 'subtitle', label: 'Пояснення під заголовком' }],
 };
-const QUICK = ['Коротше', 'Офіційніше', 'Тепліше', 'Більше про Львів', 'Інший заголовок', 'Додай заклик долучитися до команди'];
+const QUICK = ['Скороти на 30%', 'Офіційніше', 'Тепліше', 'Більше про Львів', 'Прибери канцеляризми', 'Виправ правопис', 'Спрости речення', 'Додай заклик долучитися до команди'];
 const STEPS: { s: Status; label: string }[] = [
   { s: 'draft', label: 'Чернетка' },
   { s: 'review', label: 'На погодженні' },
@@ -68,24 +71,49 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
   const [busyKey, setBusyKey] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<DraftPatch>({});
+  const revision = useRef(draft.revision);
+  const edits = useRef(0);
+  const queue = useRef(Promise.resolve(true));
+  const writing = useRef(false);
+  const [proposal,setProposal] = useState<Content>();
+  const [titles,setTitles] = useState<string[]>([]);
+  const [history,setHistory] = useState<Revision[]>();
+  const [postFormat,setPostFormat] = useState(0);
 
-  const flush = async () => {
-    if (timer.current) clearTimeout(timer.current);
-    const patch = pending.current;
+  const savePending = async () => {
+    const changes = pending.current;
     pending.current = {};
-    if (!Object.keys(patch).length) return true;
+    if (!Object.keys(changes).length) return true;
+    writing.current = true;
     setSaving('saving');
-    const r = await saveDraftAction(d.id, patch);
-    if (r.ok) {
-      setVersion(r.data);
-      setSaving('saved');
+    try {
+      const r = await saveDraftAction(d.id, changes, revision.current);
+      if (!r.ok) throw new Error(r.error);
+      revision.current = r.data.revision;
+      setVersion(r.data.updated_at);
+      setSaving(Object.keys(pending.current).length ? 'saving' : 'saved');
       return true;
+    } catch (error) {
+      pending.current = {...changes,...pending.current};
+      setSaving('error');
+      setErr(error instanceof Error ? error.message : 'Не вдалося зберегти зміни');
+      return false;
+    } finally {
+      writing.current = false;
     }
-    setSaving('error');
-    setErr(r.error);
-    return false;
+  };
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    queue.current = queue.current.then(savePending);
+    return queue.current;
   };
   const patch = (p: DraftPatch, now = false) => {
+    if (d.status==='published') return;
+    edits.current++;
+    setProposal(undefined);
+    setTitles([]);
+    setHistory(undefined);
+    setSaving('saving');
     setD((x) => ({ ...x, ...p, fields: p.fields ?? x.fields }));
     pending.current = { ...pending.current, ...p };
     if (timer.current) clearTimeout(timer.current);
@@ -95,7 +123,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (Object.keys(pending.current).length) e.preventDefault();
+      if (writing.current || Object.keys(pending.current).length) e.preventDefault();
     };
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
@@ -106,12 +134,19 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
     setMsg('');
     setBusyKey(key);
     start(async () => {
-      if (!(await flush())) return setBusyKey('');
-      const r = await fn();
-      setBusyKey('');
-      if (r && !r.ok) return setErr(r.error ?? 'Помилка');
-      if (done) setMsg(done);
-      router.refresh();
+      try {
+        if (!(await flush())) return;
+        const r = await fn();
+        if (r && !r.ok) return setErr(r.error ?? 'Помилка');
+        if (done) {
+          setMsg(done);
+          router.refresh();
+        }
+      } catch {
+        setErr('Не вдалося виконати дію. Перевірте з’єднання.');
+      } finally {
+        setBusyKey('');
+      }
     });
   };
 
@@ -124,15 +159,31 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
 
   const doRewrite = (text: string) => {
     if (!text.trim()) return setErr('Напишіть, що змінити');
+    const generation = edits.current;
+    setProposal(undefined);
     act('rewrite', async () => {
-      const r = await rewriteAction(d.id, text);
-      if (r.ok) {
-        setD((x) => ({ ...x, ...r.data }));
-        setVersion(r.data.updated_at);
-        setInstr('');
-      }
+      const r = await rewriteAction(d.id, text,revision.current);
+      if (r.ok && generation===edits.current) setProposal(r.data);
       return r;
-    }, 'Переписано');
+    });
+  };
+
+  const loadHistory = (older=false) => {
+    const generation = edits.current;
+    act('history',async()=>{
+      const before = older && history?.length ? history[history.length-1].revision : revision.current;
+      const r = await versionsAction(d.id,before);
+      if (r.ok && generation===edits.current) setHistory(older ? [...(history??[]),...r.data] : r.data);
+      return r;
+    });
+  };
+  const suggest = () => {
+    const generation = edits.current;
+    act('titles',async()=>{
+      const r = await headlinesAction(d.id,revision.current);
+      if (r.ok && generation===edits.current) setTitles(r.data);
+      return r;
+    });
   };
 
   const copy = async () => {
@@ -156,7 +207,12 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
   return (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Link href="/drafts" style={{ fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>← До чернеток</Link>
+        <Link href="/drafts" onNavigate={e=>{
+          if (writing.current || Object.keys(pending.current).length) {
+            e.preventDefault();
+            void flush().then(ok=>{if (ok && !Object.keys(pending.current).length) router.push('/drafts');});
+          }
+        }} style={{ fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>← До чернеток</Link>
         <div className="head-row">
           <h1 className="page-title">{d.status === 'published' ? 'Опублікований пост' : 'Чернетка посту'}</h1>
           <span className="muted">
@@ -180,11 +236,16 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
           </span>
         ) : null}
         {d.note ? <div className="err">{d.note}</div> : null}
+        {saving==='error' && <div className="err" role="alert">{err}
+          <button className="btn sm" type="button" onClick={()=>{setErr('');void flush();}}>Повторити збереження</button>
+        </div>}
+        {d.status==='scheduled' && <span className="sub">Зміни та відновлення версії збережуть поточний час публікації.</span>}
       </div>
 
       <div className="cols" style={{ gap: 28 }}>
         <section aria-label="Картинка" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <img src={img} alt="Картинка посту" style={{ display: 'block', width: '100%', maxHeight: 640, objectFit: 'contain', background: 'var(--bg)', border: '1px solid var(--line)' }} />
+          <div inert={d.status==='published'} style={{display:'contents'}}>
           <div className="field">Шаблон
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
               {TEMPLATES.map((t) => (
@@ -198,11 +259,18 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
                 <button key={f.id} type="button" className={d.format === f.id ? 'on' : ''} onClick={() => patch({ format: f.id }, true)}>{f.name}</button>
               ))}
             </div>
-            <a className="btn sm" href={`${img}&download=1`}>Завантажити картинку</a>
           </div>
           <label className="field">Заголовок на картинці
-            <input value={d.headline} onChange={(e) => patch({ headline: e.target.value })} />
+            <input readOnly={d.status==='published'} value={d.headline} onChange={(e) => patch({ headline: e.target.value })} />
           </label>
+          {d.status!=='published' && <>
+            <button type="button" className="btn sm" onClick={suggest} disabled={busy}>{B('titles')}Запропонувати 5 заголовків</button>
+            {titles.length>0 && <div style={{display:'grid',gap:8}}>
+              <span className="sub">Виберіть заголовок для картинки. Текст поста залишиться без змін.</span>
+              {titles.map(t=><button key={t} type="button" className="btn" disabled={busy}
+                style={{whiteSpace:'normal',textAlign:'left',height:'auto',padding:10}} onClick={()=>patch({headline:t},true)}>{t}</button>)}
+            </div>}
+          </>}
           {!['C', 'E', 'G'].includes(d.template) ? (
             <label className="field">Мітка
               <input value={d.tag} onChange={(e) => patch({ tag: e.target.value.toUpperCase() })} placeholder="НОВИНИ" />
@@ -218,6 +286,8 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
               <PhotoPicker value={d.photos} onChange={(photos) => patch({ photos }, true)} />
             </div>
           ) : null}
+          </div>
+          <a className="btn sm" href={`${img}&download=1`}>Завантажити картинку</a>
         </section>
 
         <section aria-label="Текст посту" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -229,7 +299,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             </div>
           </div>
           <label className="field">Текст посту · **жирний**, __курсив__
-            <textarea rows={12} value={d.text} onChange={(e) => patch({ text: e.target.value })} />
+            <textarea readOnly={d.status==='published'} rows={12} value={d.text} onChange={(e) => patch({ text: e.target.value })} />
           </label>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn" onClick={copy}>Копіювати текст</button>
@@ -237,7 +307,17 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
           </div>
 
           {d.status !== 'published' ? (
-            <div className="field">Попросити переписати
+            <div className="field">
+              <span className="sub">Claude підготує варіант для перегляду. Зміни набудуть чинності після застосування.</span>
+              <div className="row">
+                <label className="field" style={{flex:'1 1 190px'}}>Формат поста
+                  <select value={postFormat} onChange={e=>setPostFormat(Number(e.target.value))}>
+                    {postFormats.map(([name],i)=><option value={i} key={name}>{name}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="btn" disabled={busy} onClick={()=>doRewrite(postFormats[postFormat][1])}>Створити варіант</button>
+              </div>
+              Попросити переписати
               <div className="row" style={{ gap: 8 }}>
                 <input className="input" style={{ flex: '1 1 240px' }} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Коротше, додай заклик долучитися до команди" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doRewrite(instr); } }} />
                 <button type="button" className="btn" disabled={busy} onClick={() => doRewrite(instr)}>{B('rewrite')}Переписати</button>
@@ -245,9 +325,36 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
               <div className="chips">
                 {QUICK.map((q) => <button key={q} type="button" className="chip" disabled={busy} onClick={() => doRewrite(q)}>{q}</button>)}
               </div>
+              {proposal && <div className="card">
+                <b>Запропонована версія · ще не збережено</b>
+                <strong>{proposal.headline}</strong>
+                <div style={{whiteSpace:'pre-wrap'}}>{proposal.text}</div>
+                <span>Шаблон {proposal.template} · {proposal.text.length} знаків</span>
+                <div className="row">
+                  <button type="button" className="btn pri" disabled={busy} onClick={()=>{patch(proposal,true);setInstr('');}}>Застосувати</button>
+                  <button type="button" className="btn sm" disabled={busy} onClick={()=>setProposal(undefined)}>Відхилити</button>
+                </div>
+              </div>}
             </div>
           ) : null}
 
+          <div className="box" style={{padding:14,display:'grid',gap:12}}>
+            <button className="btn sm" type="button" disabled={busy} onClick={()=>history?setHistory(undefined):loadHistory()}>
+              {B('history')}{history?'Сховати історію':'Історія версій'}
+            </button>
+            {history && !history.length && <span className="sub">Попередніх версій поки немає.</span>}
+            {history?.map(v=><details key={v.revision}>
+              <summary style={{cursor:'pointer'}}>Версія {v.revision+1} · {kyivDateTimeLabel(v.saved_at)}</summary>
+              <p className="sub">Перед зміною {v.editor ? '· '+v.editor : ''} · Шаблон {v.content.template} · Фото {v.content.photos.length}</p>
+              <strong>{v.content.headline}</strong>
+              <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{v.content.text}</p>
+              {d.status!=='published' && <button className="btn sm" type="button" disabled={busy} onClick={()=>{
+                if (confirm('Відновити текст, картку та фото? Поточна версія залишиться в історії.')) patch(v.content,true);
+              }}>Відновити версію</button>}
+            </details>)}
+            {!!history?.length && history[history.length-1].revision>0 &&
+              <button type="button" className="btn sm" disabled={busy} onClick={()=>loadHistory(true)}>Показати старіші</button>}
+          </div>
           {d.sources.length > 0 && <FactPanel key={checkText} id={d.id} text={checkText} />}
           <div className="box" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="head-row" style={{ alignItems: 'center' }}>
@@ -300,7 +407,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             {msg ? <span className="ok">{msg}</span> : null}
             {err ? <span className="err">{err}</span> : null}
           </div>
-          <form action={deleteDraftAction.bind(null, d.id)} onSubmit={(e) => { if (!confirm('Видалити чернетку назавжди?')) e.preventDefault(); }}>
+          <form action={deleteDraftAction.bind(null, d.id)} onSubmit={(e) => { if (!confirm('Видалити чернетку разом з усіма її версіями назавжди?')) e.preventDefault(); }}>
             <button type="submit" className="btn link danger">Видалити чернетку</button>
           </form>
         </section>

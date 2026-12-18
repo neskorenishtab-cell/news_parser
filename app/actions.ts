@@ -30,7 +30,9 @@ import { collectFeeds, collectTelegram } from '@/lib/feed-store';
 import { rankRss } from '@/lib/rss-rank';
 import { channelKey, intervalFor } from '@/lib/source-policy';
 import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
-import { groupEvents, type EventInfo } from '@/lib/events';
+import { groupEvents, urlKey, type EventInfo } from '@/lib/events';
+import { readCitations, type Citation } from '@/lib/article';
+import { sql } from '@/lib/db';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -107,6 +109,42 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, channels: telegram ? {
       total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
     } : undefined };
+  });
+}
+
+export type CitationReport = {
+  checked: number;
+  unavailable: string[];
+  citations: (Citation & { from: string[] })[];
+};
+
+export async function citationsAction(urls:string[]): Promise<Result<CitationReport>> {
+  return safe(async () => {
+    if (!Array.isArray(urls) || !urls.length || urls.length > 5 ||
+        urls.some(url=>typeof url !== 'string' || url.length > 1800)) throw new Error('Некоректний список статей');
+    const settings = await getSettings();
+    const active = feeds.filter(f=>settings.feeds.includes(f.url));
+    if (!active.length) throw new Error('Немає активних RSS-джерел');
+    const rows = await sql()`SELECT DISTINCT ON (url) url,feed FROM feed_articles
+      WHERE url = ANY(${urls}::text[]) AND feed = ANY(${active.map(f=>f.url)}::text[])` as {url:string;feed:string}[];
+    if (!rows.length) throw new Error('Статей немає в архіві активних стрічок');
+    const pages = await Promise.all(rows.map(async row => ({
+      name:active.find(f=>f.url===row.feed)!.name,
+      links:await readCitations(row.url,row.feed).catch(()=>null),
+    })));
+    const citations = new Map<string,Citation & {from:string[]}>();
+    for (const page of pages) for (const link of page.links ?? []) {
+      const key = urlKey(link.url);
+      const old = citations.get(key);
+      const item = old && (!link.explicit || old.explicit) ? old : {...link,from:old?.from ?? []};
+      if (!item.from.includes(page.name)) item.from.push(page.name);
+      citations.set(key,item);
+    }
+    return {
+      checked:pages.filter(p=>p.links !== null).length,
+      unavailable:pages.filter(p=>p.links === null).map(p=>p.name),
+      citations:[...citations.values()].sort((a,b)=>Number(b.explicit)-Number(a.explicit) || b.from.length-a.from.length),
+    };
   });
 }
 

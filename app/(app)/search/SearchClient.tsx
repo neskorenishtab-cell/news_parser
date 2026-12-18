@@ -4,6 +4,37 @@ import { useState, useTransition } from 'react';
 import { digestAction, postFromNewsAction, searchAction, skipAction, type SearchHit } from '../../actions';
 
 import { periods } from '@/lib/search-period';
+import { citationsAction, type CitationReport } from '../../actions';
+
+function CitationPanel({hit}:{hit:SearchHit}) {
+  const [report,setReport] = useState<CitationReport>();
+  const [error,setError] = useState('');
+  const [pending,start] = useTransition();
+  const urls = hit.sources.filter(s=>s.type==='rss').map(s=>s.url).slice(0,5);
+  if (!urls.length) return null;
+  return <div style={{display:'grid',gap:10,overflowWrap:'anywhere'}}>
+    <button type="button" className="btn sm" disabled={pending} onClick={()=>start(async()=>{
+      setError('');
+      setReport(undefined);
+      const result = await citationsAction(urls);
+      if (result.ok) setReport(result.data);
+      else setError(result.error);
+    })}>{pending ? 'Читаю статті…' : 'Знайти посилання на джерела · '+urls.length}</button>
+    {error && <span className="err">{error}</span>}
+    {report && <div aria-live="polite">
+      <div className="sub">Прочитано статей RSS — {report.checked} з {urls.length}.</div>
+      {!!report.unavailable.length && <p className="muted">Недоступні — {report.unavailable.join(', ')}</p>}
+      {report.citations.length ? <p className="muted">Ці посилання знайдено в текстах. Відкрийте їх, щоб перевірити першоджерело.</p> :
+        <p className="muted">Явних посилань на джерела не знайдено.</p>}
+      {report.citations.map(c=><div key={c.url} style={{borderTop:'1px solid var(--line)',padding:'10px 0'}}>
+        {c.explicit && <div className="why">Видання позначило як джерело</div>}
+        <a href={c.url} target="_blank" rel="noopener noreferrer">{c.label} ↗</a>
+        <div className="muted">{new URL(c.url).hostname} · згадують {c.from.join(', ')}</div>
+        <p className="sub">{c.context}</p>
+      </div>)}
+    </div>}
+  </div>;
+}
 const REGIONS = ['Вся Україна', 'Західна Україна', 'Львівщина', 'Львів', 'Світ про Україну'];
 const TPL_HINT: Record<string, string> = { G: 'У новині сильне число — радимо шаблон «Цифра дня»', C: 'Є сильна пряма цитата — радимо шаблон «Цитата»' };
 
@@ -221,6 +252,7 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                     </div>
                   ))}
                 </div>
+                <CitationPanel key={cur.sources.map(s=>s.url).join('|')} hit={cur} />
                 {TPL_HINT[cur.template] ? (
                   <div style={{ background: 'var(--bg)', padding: 12, fontSize: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
                     <span style={{ border: '1px solid #8a8a8a', fontWeight: 600, padding: '4px 8px', flex: 'none' }}>{cur.template}</span>

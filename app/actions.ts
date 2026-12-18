@@ -14,6 +14,7 @@ import {
   markSeen,
   saveSettings,
   seenUrls,
+  previousNews,
   updateDraft,
   type CardFields,
   type Format,
@@ -29,6 +30,7 @@ import { collectFeeds, collectTelegram } from '@/lib/feed-store';
 import { rankRss } from '@/lib/rss-rank';
 import { channelKey, intervalFor } from '@/lib/source-policy';
 import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
+import { groupEvents, type EventInfo } from '@/lib/events';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -61,32 +63,30 @@ export type SearchInput = {
   rss: boolean;
 };
 
-export type SearchHit = FoundEvent & { seen: boolean; breakdown?: Breakdown };
+export type SearchHit = FoundEvent & EventInfo & { breakdown?: Breakdown };
 
 export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]; mode?: string; channels?: { total: number; selected: number; warnings: string[] }}>> {
   return safe(async () => {
     if (!p.topic.trim()) throw new Error('Напишіть тему');
     const s = await getSettings();
-    const seen = await seenUrls();
+    const [seen, history] = await Promise.all([seenUrls(), previousNews()]);
     const range = searchWindow(p.hours);
-    const [telegram, { articles, failed }] = await Promise.all([
+    const [telegram, { articles, links, failed }] = await Promise.all([
       p.telegram && s.channels.length ? collectTelegram(s.channels, range) : null,
-      collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()], s.feedTrust),
+      collectFeeds(p.rss ? s.feeds : [], range, p.topic, seen, s.feedTrust, history),
     ]);
     if (p.rss && !p.web && !p.official && !p.telegram) {
       const { ranks, mode } = await rankRss(articles, p.topic);
       const hits = ranks.map(({ id, score }): SearchHit => {
         const a = articles[id];
-        const name = feeds.find(f => f.url === a.feed)?.name ?? 'RSS';
         return {
           title: a.title, summary: a.summary, score, facts: [], numbers: [], template: 'A',
           check: 'Перед публікацією звірте матеріал із джерелом.', region: '', seen: false,
           date: a.published.slice(0,10), why: 'Відповідність темі',
-          sources: [{ type:'rss', name, url:a.url, feed:a.feed, publishedAt:a.published,
-            time: new Date(a.published).toLocaleTimeString('uk-UA', {timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'}) }],
+          sources: links.get(a.url) ?? [],
         };
       });
-      return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, mode };
+      return { hits: editorialRank(groupEvents(hits,history,seen),s,range.until,p.lvivFirst), failed, mode };
     }
     const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
     const found = await searchNews({
@@ -101,9 +101,9 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       exclude: [...seen.keys()].filter((u) => seen.get(u) === 'used'),
       settings: s,
     });
-    const hits = found
-      .filter((e) => !e.sources.some((x) => seen.get(x.url) === 'skip'))
-      .map((e) => ({ ...e, seen: e.sources.some((x) => seen.get(x.url) === 'used') }));
+    const hits = groupEvents(found.map(e => ({...e,
+      sources:e.sources.flatMap(source => links.get(source.url) ?? [source]),
+    })), history, seen);
     return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, channels: telegram ? {
       total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
     } : undefined };

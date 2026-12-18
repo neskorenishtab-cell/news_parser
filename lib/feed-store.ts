@@ -5,6 +5,10 @@ import { downloadBatch, shortlist } from './rss';
 import type { SearchWindow } from './search-period';
 import { channelHandle, fetchChannels } from './telegram';
 import { channelKey } from './source-policy';
+import { articleSnapshot, bundleArticles, isRevision, urlKey, type PreviousNews } from './events';
+import type { Source } from './db';
+
+const clock = new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'});
 
 export async function refreshFeeds(selected: string[]) {
   const active = feeds.filter(f => selected.includes(f.url));
@@ -23,10 +27,26 @@ export async function refreshFeeds(selected: string[]) {
   return { active: active.map(f => f.url), failed, received: articles.length, changed };
 }
 
-export async function collectFeeds(selected: string[], range: SearchWindow, topic: string, exclude: string[], trust: Record<string, number>) {
+export async function collectFeeds(selected: string[], range: SearchWindow, topic: string, seen: Map<string,string>, trust: Record<string, number>, history: PreviousNews[]) {
   const {active, failed} = await refreshFeeds(selected);
   const saved = active.length ? await archivedArticles(sql(), active, range) : [];
-  return { articles: shortlist(saved, topic, exclude, trust), failed };
+  const blocked = new Map([...seen].map(([url,reason])=>[urlKey(url),reason]));
+  const prior = new Map<string,Source>();
+  for (const h of history) for (const source of h.sources) {
+    const key = urlKey(source.url);
+    if (!prior.has(key)) prior.set(key,source);
+  }
+  const candidates = saved.filter(a=>{
+    const key = urlKey(a.url);
+    return !blocked.has(key) || (blocked.get(key)==='used' && isRevision(a,prior.get(key)));
+  });
+  const groups = bundleArticles(shortlist(candidates, topic, [], trust));
+  const articles = groups.map(group => group[0]);
+  const links = new Map<string,Source[]>(groups.map(group => [group[0].url, group.map(a => ({
+    type:'rss', name:feeds.find(f=>f.url===a.feed)?.name ?? 'RSS', url:a.url, feed:a.feed,
+    publishedAt:a.published, time:clock.format(new Date(a.published)), ...articleSnapshot(a),
+  }))]));
+  return { articles, links, failed };
 }
 
 export async function refreshTelegram(channels: string[], range: SearchWindow) {

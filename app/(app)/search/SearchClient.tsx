@@ -155,7 +155,9 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                       <span className="muted">{h.sources.length > 2 ? `+${h.sources.length - 2} · ` : ''}{h.sources.length} {h.sources.length === 1 ? 'джерело' : h.sources.length < 5 ? 'джерела' : 'джерел'}</span>
                     </div>
                     {h.why ? <span className="why">{h.why}</span> : null}
-                    {h.seen ? <span className="muted">Вже публікували</span> : null}
+                    {h.review ? <span className="why">Можливе оновлення · перевірити</span> :
+                      h.seen ? <span className="muted">Вже публікували</span> :
+                      h.previousId ? <span className="muted">Є чернетка</span> : null}
                     <div className="row" style={{ marginTop: 'auto', gap: 8 }}>
                       <button type="button" className={`btn sm${open === i ? ' on' : ''}`} onClick={() => setOpen(i)}>{open === i ? 'Відкрито' : 'Переглянути'}</button>
                       <label className="check" style={{ fontSize: 13 }}><input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} /> У дайджест</label>
@@ -182,6 +184,10 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                   <button type="button" className="btn sm" aria-label="Закрити" onClick={() => setOpen(null)}>×</button>
                 </div>
                 <h2 style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.25 }}>{cur.title}</h2>
+                {cur.review && <div className="why">{cur.review}. Звірте джерела перед публікацією.</div>}
+                {cur.previousId && <Link href={'/drafts/'+cur.previousId}>
+                  {cur.review ? 'Зіставити з попереднім матеріалом' : cur.seen ? 'Відкрити публікацію' : 'Відкрити чернетку'}
+                </Link>}
                 {cur.breakdown && <details>
                   <summary style={{cursor:'pointer'}}>Редакційний рейтинг · {cur.score} зі 100</summary>
                   {cur.breakdown.map(b => <div className="row" key={b.label} style={{justifyContent:'space-between',marginTop:6}}>
@@ -205,10 +211,13 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                 {cur.check ? <div style={{ background: 'var(--bg)', padding: 12, fontSize: 14, lineHeight: 1.5 }}><span className="muted" style={{ fontSize: 14 }}>Перевірити перед публікацією:</span> {cur.check}</div> : null}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="muted" style={{ fontWeight: 600 }}>Джерела · {cur.sources.length}</span>
-                  {cur.sources.map((s) => (
+                  {cur.sources.map((s,index) => (
                     <div key={s.url} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
                       <a href={s.url} target="_blank" rel="noopener noreferrer">{s.type === 'telegram' ? `TG · ${s.name}` : s.name}</a>
-                      <span className="muted">{s.time}</span>
+                      <span className="muted">
+                        {index === 0 && cur.sources.length > 1 && s.publishedAt && s.publishedAt !== cur.sources[1].publishedAt && 'Найраніше серед знайдених · '}
+                        {s.publishedAt ? new Date(s.publishedAt).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : s.time}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -220,7 +229,7 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
                 ) : null}
                 <button type="button" className="btn pri" style={{ minHeight: 48 }} disabled={making} onClick={() => make(open!)}>
                   {makingId === open ? <span className="spinner" aria-hidden="true" /> : null}
-                  {makingId === open ? 'Пишу пост' : 'Зробити пост'}
+                  {makingId === open ? 'Пишу пост' : cur.review ? 'Створити чернетку оновлення' : cur.previousId || cur.seen ? 'Створити ще одну чернетку' : 'Зробити пост'}
                 </button>
               </aside>
             ) : null}

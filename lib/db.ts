@@ -1,12 +1,13 @@
 import { neon } from '@neondatabase/serverless';
 import { defaults, type Weights } from './editorial';
+import type { PreviousNews } from './events';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
 export type Template = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type Format = 'wide' | 'square' | 'portrait' | 'story';
 
-export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string; feed?: string };
+export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram' | 'rss'; time?: string; publishedAt?: string; feed?: string; rssTitle?: string; rssNumbers?: string };
 
 export type CardFields = {
   subtitle?: string;
@@ -219,6 +220,13 @@ export async function seenUrls(): Promise<Map<string, string>> {
   await ensureSchema();
   const rows = (await sql()`SELECT url, reason FROM seen WHERE at > now() - interval '60 days'`) as Row[];
   return new Map(rows.map((r) => [r.url as string, r.reason as string]));
+}
+
+export async function previousNews() {
+  await ensureSchema();
+  return await sql()`SELECT id, title, status, sources, created_at FROM drafts
+    WHERE kind = 'news' AND (status <> 'published' OR coalesce(published_at,created_at) > now() - interval '60 days')
+    ORDER BY updated_at DESC` as PreviousNews[];
 }
 
 export async function counts() {

@@ -1,3 +1,5 @@
+import { inWindow, type SearchWindow } from './search-period';
+
 export type TgPost = { channel: string; url: string; text: string; date: string };
 
 function decode(s: string) {
@@ -18,7 +20,7 @@ export function channelHandle(raw: string) {
 }
 
 // Reads the public web preview of a channel (t.me/s/<name>). Works only for public channels.
-export async function fetchChannel(raw: string, sinceMs: number): Promise<TgPost[]> {
+export async function fetchChannel(raw: string, range: SearchWindow): Promise<TgPost[]> {
   const handle = channelHandle(raw);
   if (!/^[A-Za-z0-9_]{4,64}$/.test(handle)) return [];
   try {
@@ -32,8 +34,8 @@ export async function fetchChannel(raw: string, sinceMs: number): Promise<TgPost
       const time = b.match(/<time[^>]*datetime="([^"]+)"/)?.[1];
       const textHtml = b.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1];
       if (!post || !time || !textHtml) continue;
-      if (new Date(time).getTime() < sinceMs) continue;
-      posts.push({ channel: handle, url: `https://t.me/${post}`, text: decode(textHtml), date: time.slice(0, 16).replace('T', ' ') });
+      if (!inWindow(time, range)) continue;
+      posts.push({ channel: handle, url: `https://t.me/${post}`, text: decode(textHtml), date: new Date(time).toISOString() });
     }
     return posts;
   } catch {
@@ -41,8 +43,8 @@ export async function fetchChannel(raw: string, sinceMs: number): Promise<TgPost
   }
 }
 
-export async function fetchChannels(list: string[], sinceMs: number) {
-  const all = await Promise.all(list.map((c) => fetchChannel(c, sinceMs)));
+export async function fetchChannels(list: string[], range: SearchWindow) {
+  const all = await Promise.all(list.map((c) => fetchChannel(c, range)));
   return all.flat().sort((a, b) => b.date.localeCompare(a.date));
 }
 

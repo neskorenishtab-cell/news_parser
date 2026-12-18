@@ -5,7 +5,7 @@ export type Kind = 'news' | 'event' | 'digest' | 'greeting';
 export type Template = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type Format = 'wide' | 'square' | 'portrait' | 'story';
 
-export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram'; time?: string };
+export type Source = { name: string; url: string; type?: 'media' | 'official' | 'telegram'; time?: string; publishedAt?: string };
 
 export type CardFields = {
   subtitle?: string;

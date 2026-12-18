@@ -23,6 +23,7 @@ import {
 } from '@/lib/db';
 import { rewrite, searchNews, writeDigest, writeFromEvent, writeGreeting, type FoundEvent } from '@/lib/ai';
 import { channelHandle, fetchChannels } from '@/lib/telegram';
+import { searchWindow } from '@/lib/search-period';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -46,7 +47,7 @@ async function safe<T>(fn: () => Promise<T>): Promise<Result<T>> {
 // ---------- search ----------
 export type SearchInput = {
   topic: string;
-  period: string;
+  hours: number;
   region: string;
   lvivFirst: boolean;
   web: boolean;
@@ -61,11 +62,11 @@ export async function searchAction(p: SearchInput): Promise<Result<SearchHit[]>>
     if (!p.topic.trim()) throw new Error('Напишіть тему');
     const s = await getSettings();
     const seen = await seenUrls();
-    const hours = p.period.includes('24') ? 30 : p.period.includes('3') ? 80 : 180;
-    const telegram = p.telegram && s.channels.length ? await fetchChannels(s.channels, Date.now() - hours * 3600 * 1000) : null;
+    const range = searchWindow(p.hours);
+    const telegram = p.telegram && s.channels.length ? await fetchChannels(s.channels, range) : null;
     const found = await searchNews({
       topic: p.topic,
-      period: p.period,
+      range,
       region: p.region,
       lvivFirst: p.lvivFirst,
       web: p.web,

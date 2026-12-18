@@ -3,14 +3,13 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { digestAction, postFromNewsAction, searchAction, skipAction, type SearchHit } from '../../actions';
 
-const PERIODS = ['за останні 24 години', 'за останні 3 дні', 'за останній тиждень'];
-const PERIOD_LABEL = ['24 години', '3 дні', 'Тиждень'];
+import { periods } from '@/lib/search-period';
 const REGIONS = ['Вся Україна', 'Західна Україна', 'Львівщина', 'Львів', 'Світ про Україну'];
 const TPL_HINT: Record<string, string> = { G: 'У новині сильне число — радимо шаблон «Цифра дня»', C: 'Є сильна пряма цитата — радимо шаблон «Цитата»' };
 
 export default function SearchClient({ topics, channels }: { topics: string[]; channels: number }) {
   const [topic, setTopic] = useState('');
-  const [period, setPeriod] = useState(1);
+  const [period, setPeriod] = useState(72);
   const [region, setRegion] = useState(REGIONS[0]);
   const [lvivFirst, setLvivFirst] = useState(true);
   const [web, setWeb] = useState(true);
@@ -29,7 +28,7 @@ export default function SearchClient({ topics, channels }: { topics: string[]; c
     if (!t.trim()) return setErr('Напишіть тему або оберіть одну зі швидких');
     if (!web && !official && !telegram) return setErr('Оберіть хоча б одне джерело');
     start(async () => {
-      const r = await searchAction({ topic: t, period: PERIODS[period], region, lvivFirst, web, official, telegram });
+      const r = await searchAction({ topic: t, hours: period, region, lvivFirst, web, official, telegram });
       if (!r.ok) return setErr(r.error);
       setHits(r.data);
       setOpen(r.data.length ? 0 : null);
@@ -78,7 +77,7 @@ export default function SearchClient({ topics, channels }: { topics: string[]; c
           </label>
           <label className="field" style={{ flex: '0 1 170px' }}>Період
             <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
-              {PERIOD_LABEL.map((l, i) => <option key={l} value={i}>{l}</option>)}
+              {periods.map(({ hours, label }) => <option key={hours} value={hours}>{label}</option>)}
             </select>
           </label>
           <button className="btn pri" type="submit" disabled={busy} style={{ minHeight: 48, padding: '0 28px' }}>

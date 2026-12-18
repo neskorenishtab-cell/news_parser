@@ -9,6 +9,7 @@ const TPL_HINT: Record<string, string> = { G: 'У новині сильне чи
 
 export default function SearchClient({ topics, channels, feeds }: { topics: string[]; channels: number; feeds: number }) {
   const [rss, setRss] = useState(feeds > 0);
+  const [mode, setMode] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
   const [topic, setTopic] = useState('');
   const [period, setPeriod] = useState(72);
@@ -17,6 +18,7 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
   const [web, setWeb] = useState(true);
   const [official, setOfficial] = useState(true);
   const [telegram, setTelegram] = useState(channels > 0);
+  const rssOnly = rss && !web && !official && !telegram;
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -34,6 +36,7 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
       const r = await searchAction({ topic: t, hours: period, region, lvivFirst, web, official, telegram, rss });
       if (!r.ok) return setErr(r.error);
       setFailed(r.data.failed);
+      setMode(r.data.mode ?? '');
       setHits(r.data.hits);
       setOpen(r.data.hits.length ? 0 : null);
       setPicked(new Set());
@@ -95,14 +98,17 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
           <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label>
           <label className="check boxed"><input type="checkbox" checked={telegram} disabled={!channels} onChange={(e) => setTelegram(e.target.checked)} /> Telegram-канали · {channels}</label>
           <label className="check boxed"><input type="checkbox" checked={rss} disabled={!feeds} onChange={e => setRss(e.target.checked)} /> RSS · {feeds}</label>
+          {feeds > 0 && <button className="btn sm" type="button" onClick={() => {setRss(true); setTelegram(false); setWeb(false); setOfficial(false);}}>Лише RSS без Claude</button>}
           <Link href="/settings#feeds" style={{ fontSize: 14, fontWeight: 600 }}>Керувати джерелами</Link>
         </div>
         <div className="chips">
+          {rssOnly ? <span className="sub">RSS враховує тему й період. Назву регіону додайте до теми. Для створення постів і дайджестів потрібен Claude.</span> : <>
           <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Регіон:</span>
           {REGIONS.map((r) => (
             <button key={r} type="button" className={`chip${region === r ? ' on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>{r}</button>
           ))}
           <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Новини Львівщини вище в списку</label>
+          </>}
         </div>
         <div className="chips">
           <span className="muted" style={{ fontSize: 14 }}>Швидкі теми:</span>
@@ -114,13 +120,13 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
         {failed.length > 0 && <div role="status" className="sub">Не вдалося оновити RSS ({failed.join(', ')}). Для цих видань доступні лише раніше збережені матеріали.</div>}
       </form>
 
-      {busy ? <div className="sub">Шукаю, збираю однакові новини в одну картку й оцінюю, що підходить каналу. Зазвичай 30–90 секунд.</div> : null}
+      {busy ? <div className="sub">Шукаю матеріали за темою…</div> : null}
 
       {hits && !busy ? (
         <>
           <div className="head-row">
             <h2 className="sec">{hits.length ? `${hits.length} подій з ${sourceCount} матеріалів · найкращі зверху` : 'Нічого не знайшлося — спробуйте ширшу тему або довший період'}</h2>
-            <span className="muted">Однакові новини з різних джерел зібрано в одну картку</span>
+            <span className="muted">{mode || 'Однакові новини з різних джерел зібрано в одну картку'}</span>
           </div>
           <div className="cols" style={{ gap: 20 }}>
             <div style={{ flex: '1 1 520px', display: 'flex', flexDirection: 'column', gap: 16 }}>

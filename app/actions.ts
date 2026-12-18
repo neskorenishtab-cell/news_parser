@@ -26,6 +26,7 @@ import { channelHandle, fetchChannels } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
 import { collectFeeds } from '@/lib/feed-store';
+import { rankRss } from '@/lib/rss-rank';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
 import { kyivLocalToIso } from '@/lib/dates';
@@ -60,7 +61,7 @@ export type SearchInput = {
 
 export type SearchHit = FoundEvent & { seen: boolean };
 
-export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]}>> {
+export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]; mode?: string}>> {
   return safe(async () => {
     if (!p.topic.trim()) throw new Error('Напишіть тему');
     const s = await getSettings();
@@ -70,6 +71,21 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       p.telegram && s.channels.length ? fetchChannels(s.channels, range) : null,
       collectFeeds(p.rss ? s.feeds : [], range, p.topic, [...seen.keys()]),
     ]);
+    if (p.rss && !p.web && !p.official && !p.telegram) {
+      const { ranks, mode } = await rankRss(articles, p.topic);
+      const hits = ranks.map(({ id, score }): SearchHit => {
+        const a = articles[id];
+        const name = feeds.find(f => f.url === a.feed)?.name ?? 'RSS';
+        return {
+          title: a.title, summary: a.summary, score, facts: [], numbers: [], template: 'A',
+          check: 'Перед публікацією звірте матеріал із джерелом.', region: '', seen: false,
+          date: a.published.slice(0,10), why: 'Відповідність темі',
+          sources: [{ type:'rss', name, url:a.url, publishedAt:a.published,
+            time: new Date(a.published).toLocaleTimeString('uk-UA', {timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'}) }],
+        };
+      });
+      return { hits, failed, mode };
+    }
     const found = await searchNews({
       articles,
       topic: p.topic,

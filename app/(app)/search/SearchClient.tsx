@@ -11,6 +11,7 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
   const [rss, setRss] = useState(feeds > 0);
   const [mode, setMode] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
+  const [report, setReport] = useState<{ total: number; selected: number; warnings: string[] }>();
   const [topic, setTopic] = useState('');
   const [period, setPeriod] = useState(72);
   const [region, setRegion] = useState(REGIONS[0]);
@@ -32,10 +33,13 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
     if (!t.trim()) return setErr('Напишіть тему або оберіть одну зі швидких');
     if (!web && !official && !telegram && !rss) return setErr('Оберіть хоча б одне джерело');
     setFailed([]);
+    setReport(undefined);
+    setHits(null);
     start(async () => {
       const r = await searchAction({ topic: t, hours: period, region, lvivFirst, web, official, telegram, rss });
       if (!r.ok) return setErr(r.error);
       setFailed(r.data.failed);
+      setReport(r.data.channels);
       setMode(r.data.mode ?? '');
       setHits(r.data.hits);
       setOpen(r.data.hits.length ? 0 : null);
@@ -117,6 +121,13 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
           ))}
         </div>
         {err ? <div className="err">{err}</div> : null}
+        {report && <div role="status" className="sub">
+          Telegram · знайдено текстових дописів за період — {report.total}, передано на аналіз — {report.selected}.
+          {report.warnings.length > 0 && <details open>
+            <summary>Історію прочитано частково або не вдалося завантажити</summary>
+            <ul>{report.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+          </details>}
+        </div>}
         {failed.length > 0 && <div role="status" className="sub">Не вдалося оновити RSS ({failed.join(', ')}). Для цих видань доступні лише раніше збережені матеріали.</div>}
       </form>
 

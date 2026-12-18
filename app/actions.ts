@@ -22,7 +22,7 @@ import {
   type Template,
 } from '@/lib/db';
 import { rewrite, searchNews, writeDigest, writeFromEvent, writeGreeting, type FoundEvent } from '@/lib/ai';
-import { channelHandle, fetchChannels } from '@/lib/telegram';
+import { channelHandle, fetchChannels, selectPosts } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
 import { collectFeeds } from '@/lib/feed-store';
@@ -61,7 +61,7 @@ export type SearchInput = {
 
 export type SearchHit = FoundEvent & { seen: boolean };
 
-export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]; mode?: string}>> {
+export async function searchAction(p: SearchInput): Promise<Result<{hits: SearchHit[]; failed: string[]; mode?: string; channels?: { total: number; selected: number; warnings: string[] }}>> {
   return safe(async () => {
     if (!p.topic.trim()) throw new Error('Напишіть тему');
     const s = await getSettings();
@@ -86,6 +86,7 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       });
       return { hits, failed, mode };
     }
+    const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
     const found = await searchNews({
       articles,
       topic: p.topic,
@@ -94,14 +95,16 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       lvivFirst: p.lvivFirst,
       web: p.web,
       official: p.official,
-      telegram,
+      telegram: selected,
       exclude: [...seen.keys()].filter((u) => seen.get(u) === 'used'),
       settings: s,
     });
     const hits = found
       .filter((e) => !e.sources.some((x) => seen.get(x.url) === 'skip'))
       .map((e) => ({ ...e, seen: e.sources.some((x) => seen.get(x.url) === 'used') }));
-    return { hits, failed };
+    return { hits, failed, channels: telegram ? {
+      total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
+    } : undefined };
   });
 }
 

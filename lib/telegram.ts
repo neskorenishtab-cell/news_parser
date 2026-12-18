@@ -1,51 +1,132 @@
-import { inWindow, type SearchWindow } from './search-period';
+import { load } from 'cheerio';
+import type { SearchWindow } from './search-period';
 
 export type TgPost = { channel: string; url: string; text: string; date: string };
-
-function decode(s: string) {
-  return s
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .trim();
-}
+type History = { posts: TgPost[]; warnings: string[] };
+const pageLimit = 8;
 
 export function channelHandle(raw: string) {
-  return raw.trim().replace(/^https?:\/\/t\.me\/(s\/)?/i, '').replace(/^@/, '').replace(/\/.*$/, '');
+  return raw.trim().replace(/^(?:https?:\/\/)?t\.me\/(?:s\/)?/i, '').replace(/^@/, '').split(/[/?#]/)[0].toLowerCase();
 }
 
-// Reads the public web preview of a channel (t.me/s/<name>). Works only for public channels.
-export async function fetchChannel(raw: string, range: SearchWindow): Promise<TgPost[]> {
-  const handle = channelHandle(raw);
-  if (!/^[A-Za-z0-9_]{4,64}$/.test(handle)) return [];
-  try {
-    const res = await fetch(`https://t.me/s/${handle}`, { headers: { 'user-agent': 'Mozilla/5.0 news-parser' }, cache: 'no-store' });
-    if (!res.ok) return [];
-    const html = await res.text();
-    const posts: TgPost[] = [];
-    const blocks = html.split('tgme_widget_message_wrap').slice(1);
-    for (const b of blocks) {
-      const post = b.match(/data-post="([^"]+)"/)?.[1];
-      const time = b.match(/<time[^>]*datetime="([^"]+)"/)?.[1];
-      const textHtml = b.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1];
-      if (!post || !time || !textHtml) continue;
-      if (!inWindow(time, range)) continue;
-      posts.push({ channel: handle, url: `https://t.me/${post}`, text: decode(textHtml), date: new Date(time).toISOString() });
-    }
-    return posts;
-  } catch {
-    return [];
+async function readPage(url: string, request: typeof fetch, signal: AbortSignal) {
+  const res = await request(url, {
+    redirect: 'manual', cache: 'no-store', signal,
+    headers: { 'user-agent': 'Mozilla/5.0 news-parser' },
+  });
+  if (!res.ok || !res.body) {
+    await res.body?.cancel();
+    if (res.status === 429) throw new Error('Telegram обмежив частоту запитів');
+    throw new Error('публічна сторінка недоступна (HTTP ' + res.status + ')');
   }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > 3000000) {
+      await reader.cancel();
+      throw new Error('сторінка перевищує 3 МБ');
+    }
+    chunks.push(value);
+  }
+  return load(Buffer.concat(chunks).toString('utf8'));
 }
 
-export async function fetchChannels(list: string[], range: SearchWindow) {
-  const all = await Promise.all(list.map((c) => fetchChannel(c, range)));
-  return all.flat().sort((a, b) => b.date.localeCompare(a.date));
+export async function fetchChannel(raw: string, range: SearchWindow, request = fetch): Promise<History> {
+  const handle = channelHandle(raw);
+  const posts = new Map<string, TgPost>();
+  const warnings: string[] = [];
+  const warn = (reason: string) => warnings.push('@' + handle + ' — ' + reason);
+  if (!/^[a-z0-9_]{4,64}$/.test(handle)) {
+    warn('некоректна назва каналу');
+    return {posts: [], warnings};
+  }
+  const signal = AbortSignal.timeout(15000);
+  let before = 0;
+  let invalidDate = false;
+  for (let page = 0; page < pageLimit; page++) {
+    try {
+      const url = 'https://t.me/s/' + handle + (before ? '?before=' + before : '');
+      const $ = await readPage(url, request, signal);
+      let oldest = Infinity;
+      let matched = 0;
+      for (const node of $('.tgme_widget_message[data-post]').toArray()) {
+        const block = $(node);
+        const path = block.attr('data-post')!.toLowerCase();
+        if (!path.startsWith(handle + '/') || !/^\d+$/.test(path.slice(handle.length + 1))) continue;
+        matched++;
+        const timestamp = block.find('.tgme_widget_message_date time').attr('datetime') ?? '';
+        const ms = Date.parse(timestamp);
+        if (!Number.isFinite(ms) || !/(?:Z|[+-]\d\d:\d\d)$/.test(timestamp)) {
+          invalidDate = true;
+          continue;
+        }
+        oldest = Math.min(ms, oldest);
+        if (ms < range.since || ms > range.until) continue;
+        const content = block.find('.tgme_widget_message_text').first();
+        content.find('br').replaceWith('\n');
+        const text = content.text().trim();
+        if (text) posts.set(path, {channel: handle, url: 'https://t.me/' + path, text, date: new Date(ms).toISOString()});
+      }
+      if (!matched) {
+        warn('не знайдено доступних публікацій');
+        break;
+      }
+      if (oldest <= range.since) break;
+      const cursor = $('[data-before]').first().attr('data-before');
+      if (!cursor) break;
+      const next = Number(cursor);
+      if (!Number.isSafeInteger(next) || next <= 0 || (before && next >= before)) {
+        warn('Telegram не повернув старішу сторінку');
+        break;
+      }
+      before = next;
+      if (page === pageLimit - 1) warn('досягнуто ліміту 8 сторінок');
+    } catch (error) {
+      const reason = signal.aborted ? 'час очікування вичерпано'
+        : error instanceof Error && /^(Telegram |публічна |сторінка )/.test(error.message) ? error.message : 'помилка завантаження';
+      warn(reason);
+      break;
+    }
+  }
+  if (invalidDate) warn('пропущено повідомлення без коректної дати');
+  return {posts: [...posts.values()], warnings};
+}
+
+export async function fetchChannels(list: string[], range: SearchWindow, request = fetch): Promise<History> {
+  const queue = [...new Set(list.map(channelHandle))].values();
+  const posts: TgPost[] = [];
+  const warnings: string[] = [];
+  const deadline = Date.now() + 45000;
+  async function worker() {
+    for (const handle of queue) {
+      if (Date.now() >= deadline) {
+        warnings.push('@' + handle + ' — не перевірено через ліміт часу');
+        continue;
+      }
+      const result = await fetchChannel(handle, range, request);
+      posts.push(...result.posts);
+      warnings.push(...result.warnings);
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(3, list.length)}, worker));
+  return {posts: posts.sort((a,b) => b.date.localeCompare(a.date)), warnings: warnings.sort()};
+}
+
+// Rank locally before spending model tokens, including older pages in the selection.
+export function selectPosts(posts: TgPost[], topic: string, excluded: string[], limit = 60) {
+  const skip = new Set(excluded);
+  const terms = [...new Set(topic.toLowerCase().match(/[\p{L}\d]{3,}/gu))].slice(0, 30);
+  return posts.filter(p => !skip.has(p.url)).map(post => {
+    const text = post.text.toLowerCase();
+    const hits = terms.map(t => text.indexOf(t.length >= 6 ? t.slice(0,-2) : t)).filter(i => i >= 0);
+    const start = hits.length ? Math.max(0, Math.min(...hits) - 140) : 0;
+    return { post, score: hits.length, start };
+  }).sort((a,b) => b.score - a.score || b.post.date.localeCompare(a.post.date))
+    .slice(0, limit).map(({post, start}) => ({...post, text: post.text.slice(start, start + 500)}));
 }
 
 function escapeHtml(s: string) {

@@ -88,7 +88,7 @@ export async function searchNews(p: {
   settings: Settings;
 }): Promise<FoundEvent[]> {
   const where = [p.web && 'сайти медіа', p.official && 'офіційні сайти органів влади'].filter(Boolean).join(' та ');
-  const posts = p.telegram?.slice(0, 60) ?? [];
+  const posts = p.telegram ?? [];
   const articles = p.articles.map(a => ({ ...a, name: feeds.find(f => f.url === a.feed)?.name ?? 'RSS' }));
   if (!where && !posts.length && !articles.length) return [];
   const tg = posts.length

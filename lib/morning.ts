@@ -1,6 +1,6 @@
 import { createDraft, getSettings, seenUrls, type Template } from './db';
 import { searchNews, writeFromNews, type FoundEvent } from './ai';
-import { fetchChannels } from './telegram';
+import { fetchChannels, selectPosts } from './telegram';
 import { searchWindow } from './search-period';
 import { collectFeeds } from './feed-store';
 
@@ -36,6 +36,7 @@ export async function morningDigest(limit = 4) {
     collectFeeds(s.feeds, range, s.topics.join('; '), [...seen.keys()]),
   ]);
   if (failed.length) console.warn('RSS unavailable', failed);
+  if (telegram?.warnings.length) console.warn('Telegram', telegram.warnings);
   const found = await searchNews({
     articles,
     topic: s.topics.join('; '),
@@ -44,7 +45,7 @@ export async function morningDigest(limit = 4) {
     lvivFirst: true,
     web: true,
     official: true,
-    telegram,
+    telegram: telegram ? selectPosts(telegram.posts, s.topics.join('; '), [...seen.keys()]) : null,
     exclude: [...seen.keys()],
     settings: s,
   });

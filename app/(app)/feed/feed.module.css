@@ -1,0 +1,27 @@
+.controls {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
+  align-items: end;
+  gap: 12px;
+}
+.filters label, .filters input, .filters select { min-width: 0; }
+.article {
+  display: grid;
+  padding: clamp(14px,2vw,24px);
+  gap: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.article h2 { font-size: clamp(18px,2vw,23px); line-height: 1.25; margin: 0; }
+.article a:hover, .article summary:hover { color: var(--accent); }
+.article summary { cursor: pointer; }
+.article details { white-space: pre-line; }

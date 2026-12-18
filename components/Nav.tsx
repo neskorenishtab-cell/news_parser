@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 
 const LINKS = [
   { href: '/', label: 'Сьогодні' },
+  { href: '/feed', label: 'Стрічка новин' },
   { href: '/search', label: 'Пошук новин' },
   { href: '/event', label: 'Своя подія' },
   { href: '/calendar', label: 'Календар' },

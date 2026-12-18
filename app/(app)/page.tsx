@@ -29,6 +29,7 @@ export default async function Home() {
           <span className="eyebrow">{WEEKDAYS[p.wd][0].toUpperCase() + WEEKDAYS[p.wd].slice(1)}, {p.d} {MONTHS_GEN[p.m - 1]}</span>
           <h1 className="page-title">Сьогодні в редакції</h1>
         </div>
+        <Link className="btn" href="/feed">До стрічки новин →</Link>
       </div>
       <div className="kpis">
         {kpis.map((k) => (

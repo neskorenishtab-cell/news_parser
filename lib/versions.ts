@@ -19,7 +19,7 @@ export async function history(q:Query,id:number,before:number) {
   return rows.map(r=>({...r,saved_at:new Date(r.saved_at).toISOString()}));
 }
 
-export async function saveContent(q:Query,id:number,expected:number,patch:Partial<Content>,editor:string|null) {
+export async function saveContent(q:Query,id:number,expected:number,patch:Partial<Content>,editor:string|null,draftsOnly=false) {
   if (!Number.isInteger(expected)) throw new Error('Оновіть сторінку редактора.');
   const valid = patch && Object.entries(patch).every(([key,value])=>{
     if (key==='template') return typeof value==='string' && /^[A-G]$/.test(value);
@@ -34,6 +34,7 @@ export async function saveContent(q:Query,id:number,expected:number,patch:Partia
     SELECT id,revision,jsonb_build_object('headline',headline,'tag',tag,'template',template,
       'format',format,'text',text,'fields',fields,'photos',photos) AS content
     FROM drafts WHERE id=${id} AND revision=${expected} AND status<>'published'
+      AND (NOT ${draftsOnly}::boolean OR status='draft')
       AND delivery NOT IN ('sending','check') AND photo_id IS NULL FOR UPDATE
   ), next AS (
     SELECT *, content || ${JSON.stringify(patch)}::jsonb AS result FROM prev

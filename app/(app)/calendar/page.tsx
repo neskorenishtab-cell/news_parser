@@ -3,12 +3,14 @@ import ActionButton from '@/components/ActionButton';
 import { customDates, draftsBetween, type Draft } from '@/lib/db';
 import { BUILTIN_DATES, daysLeftLabel, kyivLocalToIso, kyivParts, MONTHS_GEN, upcomingDates, WEEKDAYS_SHORT } from '@/lib/dates';
 import { addDateAction, deleteDateAction, greetingAction } from '../../actions';
+import { member } from '@/lib/access';
 
 export const maxDuration = 300;
 
 const z = (n: number) => String(n).padStart(2, '0');
 
 export default async function Calendar({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
+  const canRemove=(await member()).role!=='author';
   const w = Number((await searchParams).w ?? 0) || 0;
   const now = new Date();
   const t = kyivParts(now);
@@ -108,7 +110,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
                 <div className="list-row" key={c.id}>
                   <span className="num" style={{ minWidth: 64 }}>{c.md.split('-').reverse().join('.')}</span>
                   <span style={{ flex: 1 }}>{c.name}</span>
-                  <ActionButton className="btn link" label="Прибрати" action={deleteDateAction.bind(null, c.id)} />
+                  {canRemove && <ActionButton className="btn link" label="Прибрати" action={deleteDateAction.bind(null, c.id)} />}
                 </div>
               ))}
             </div>

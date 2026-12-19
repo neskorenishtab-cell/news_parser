@@ -23,6 +23,7 @@ test.before(async()=>{
 test.after(async()=>db.close());
 
 test('one atomic snapshot per content change and restoration is reversible',async()=>{
+  await assert.rejects(saveContent(q,1,0,{text:'Спроба'},'Автор',true));
   const change={text:'Текст 2',headline:'Другий',photos:['a'],fields:{quote:'Цитата',accent:'#8EE3BD',scale:'90',spacing:'44'},template:'C'};
   assert.equal((await saveContent(q,1,0,change,'Автор')).revision,1);
   assert.equal((await saveContent(q,1,1,change,'Автор')).revision,1);

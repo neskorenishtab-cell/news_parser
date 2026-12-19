@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import ActionButton from '@/components/ActionButton';
 import AutomationPanel from './AutomationPanel';
+import { member } from '@/lib/access';
 import { counts, customDates, listDrafts } from '@/lib/db';
 import { daysLeftLabel, kyivParts, MONTHS_GEN, MONTHS_SHORT, upcomingDates, WEEKDAYS } from '@/lib/dates';
 import { greetingAction, statusAction } from '../actions';
@@ -8,6 +9,7 @@ import { greetingAction, statusAction } from '../actions';
 export const maxDuration = 300;
 
 export default async function Home() {
+  const canApprove=(await member()).role!=='author';
   const now = new Date();
   const p = kyivParts(now);
   const [c, morning, review, custom] = await Promise.all([
@@ -71,7 +73,7 @@ export default async function Home() {
                     <b style={{ fontSize: 16, fontWeight: 600 }}>{d.headline || d.title}</b>
                     <span className="muted">{d.author ? `Підготував(ла) ${d.author}` : 'Автор не вказаний'}</span>
                   </div>
-                  <ActionButton className="btn pri sm" label="Погодити" pending="Погоджую" action={statusAction.bind(null, d.id, d.revision, 'review', 'approved', undefined)} />
+                  {canApprove && <ActionButton className="btn pri sm" label="Погодити" pending="Погоджую" action={statusAction.bind(null, d.id, d.revision, 'review', 'approved', undefined)} />}
                   <Link className="btn sm" href={`/drafts/${d.id}`}>Переглянути</Link>
                 </div>
               ))

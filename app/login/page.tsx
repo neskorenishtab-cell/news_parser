@@ -6,13 +6,13 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <img src="/logo-light.png" alt="Захист Держави" width={180} height={71} />
         <h1 className="page-title" style={{ fontSize: 24 }}>Редакція новин</h1>
         <input type="hidden" name="next" value={sp.next ?? '/'} />
-        <label className="field">Ваше ім'я
-          <input name="name" required autoComplete="name" placeholder="Олена" />
+        <label className="field">{process.env.TEAM_USERS?.trim()?'Логін':'Ваше ім’я'}
+          <input name="name" required maxLength={40} autoComplete="username" />
         </label>
-        <label className="field">Пароль команди
+        <label className="field">Пароль
           <input name="password" type="password" required autoComplete="current-password" />
         </label>
-        {sp.e ? <div className="err">Неправильний пароль</div> : null}
+        {sp.e ? <div className="err">Не вдалося увійти. Перевірте логін і пароль. Після 10 невдалих спроб зачекайте 5 хвилин.</div> : null}
         <button className="btn pri" type="submit">Увійти</button>
       </form>
     </div>

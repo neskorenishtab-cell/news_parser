@@ -1,12 +1,12 @@
-import { cookies } from 'next/headers';
+import { member } from '@/lib/access';
 import Nav from '@/components/Nav';
 import { counts } from '@/lib/db';
-import { NAME_COOKIE } from '@/lib/auth';
+import { roles } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const name = (await cookies()).get(NAME_COOKIE)?.value ?? '';
+  const user=await member();
   let drafts = 0;
   let dbError = '';
   try {
@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   return (
     <div className="shell">
-      <Nav drafts={drafts} name={decodeURIComponent(name)} />
+      <Nav drafts={drafts} name={user.name+' · '+(user.shared?'Спільний вхід':roles[user.role])} admin={user.role==='admin'} />
       <main className="main">
         {dbError ? <div className="card err">{dbError}</div> : null}
         {children}

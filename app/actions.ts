@@ -1,9 +1,8 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { NAME_COOKIE } from '@/lib/auth';
+import { member, tracked } from '@/lib/access';
 import { morningLimit, reviewDecision } from '@/lib/automation';
 import {
   addCustomDate,
@@ -45,13 +44,13 @@ import { schedule, confirmMissing, finishDelivery } from '@/lib/delivery';
 import { kyivLocalToIso, isoToKyivLocal } from '@/lib/dates';
 
 async function me() {
-  const v = (await cookies()).get(NAME_COOKIE)?.value;
-  return v ? decodeURIComponent(v) : null;
+  return (await member()).name;
 }
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 async function safe<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
+    await member();
     return { ok: true, data: await fn() };
   } catch (e) {
     const msg = (e as Error).message || 'Помилка';
@@ -189,6 +188,7 @@ export async function citationsAction(urls:string[]): Promise<Result<CitationRep
 }
 
 export async function skipAction(urls: string[]) {
+  await member();
   await Promise.all(urls.map((u) => markSeen(u, 'skip')));
 }
 
@@ -270,6 +270,7 @@ export async function greetingAction(name: string, dateLabel: string): Promise<R
 }
 
 export async function addDateAction(form: FormData) {
+  await member();
   const date = String(form.get('date') || '');
   const name = String(form.get('name') || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(date) && name) await addCustomDate(date.slice(5), name);
@@ -277,7 +278,7 @@ export async function addDateAction(form: FormData) {
 }
 
 export async function deleteDateAction(id: number) {
-  await deleteCustomDate(id);
+  await tracked('editor','Видалення дати',null,()=>deleteCustomDate(id));
   revalidatePath('/calendar');
 }
 
@@ -287,7 +288,8 @@ export type DraftPatch = { headline?: string; tag?: string; template?: Template;
 export async function saveDraftAction(id: number, patch: DraftPatch, expected:number) {
   return safe(async () => {
     await ensureSchema();
-    return saveContent(sql(),id,expected,patch,await me());
+    const user=await member();
+    return saveContent(sql(),id,expected,patch,user.name,user.role==='author');
   });
 }
 
@@ -325,7 +327,10 @@ export async function rewriteAction(id: number, instruction: string, expected:nu
 export async function statusAction(id:number, revision:number, from:Status, status:Status, note?:string): Promise<Result<Status>> {
   return safe(async () => {
     await ensureSchema();
-    const result=await reviewDecision(sql(),id,revision,from,status,note);
+    const submit=from==='draft' && status==='review';
+    const result=await tracked(submit?'author':'editor',submit?'На погодження':
+      status==='draft'?'На доопрацювання':from==='scheduled'?'Скасування розкладу':'Погодження',
+      id,()=>reviewDecision(sql(),id,revision,from,status,note));
     revalidatePath('/');
     return result;
   });
@@ -338,7 +343,7 @@ export async function scheduleAction(id:number,local:string,revision:number,from
     if (isoToKyivLocal(iso)!==local) throw new Error('Цей час не існує за київським календарем.');
     if (new Date(iso) < new Date()) throw new Error('Цей час уже минув');
     await ensureSchema();
-    await schedule(sql(),id,revision,from,iso);
+    await tracked('editor','Планування',id,()=>schedule(sql(),id,revision,from,iso));
     revalidatePath('/calendar');
     return iso;
   });
@@ -346,8 +351,11 @@ export async function scheduleAction(id:number,local:string,revision:number,from
 
 export async function publishAction(id:number,revision:number,from:Status): Promise<Result<string>> {
   return safe(async () => {
-    const sent=await publishDraft(id,revision,from);
-    if (!sent) throw new Error('Пост змінився або вже обробляється. Оновіть сторінку.');
+    const sent=await tracked('editor','Публікація',id,async()=>{
+      const result=await publishDraft(id,revision,from);
+      if (!result) throw new Error('Пост змінився або вже обробляється. Оновіть сторінку.');
+      return result;
+    });
     revalidatePath('/');
     return sent;
   });
@@ -356,15 +364,17 @@ export async function publishAction(id:number,revision:number,from:Status): Prom
 export async function verifyDeliveryAction(id:number,key:string,messageId:number|null,photoId?:number):Promise<Result<true>> {
   return safe(async()=>{
     await ensureSchema();
-    if (messageId===null) await confirmMissing(sql(),id,key,photoId);
-    else await finishDelivery(sql(),id,key,messageId,true);
+    await tracked('editor','Перевірка доставки',id,async()=>{
+      if (messageId===null) await confirmMissing(sql(),id,key,photoId);
+      else await finishDelivery(sql(),id,key,messageId,true);
+    });
     revalidatePath('/');
     return true as const;
   });
 }
 
 export async function deleteDraftAction(id: number) {
-  await deleteDraft(id);
+  await tracked('admin','Видалення чернетки',id,()=>deleteDraft(id));
   revalidatePath('/drafts');
   redirect('/drafts');
 }
@@ -372,10 +382,11 @@ export async function deleteDraftAction(id: number) {
 // ---------- settings ----------
 export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
   return safe(async () => {
+    await member('admin');
     const channels = [...new Set(s.channels.map(channelHandle).filter(Boolean))];
     if (channels.some(c => !/^[a-z0-9_]{4,64}$/.test(c))) throw new Error('Перевірте назви публічних Telegram-каналів');
     const keys = [...feeds.map(f => f.url), ...channels.map(channelKey)];
-    await saveSettings({
+    await tracked('admin','Зміна налаштувань',null,()=>saveSettings({
       ...s,
       topics: s.topics.map((t) => t.trim()).filter(Boolean),
       morningLimit: morningLimit(s.morningLimit),
@@ -390,7 +401,7 @@ export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
       })),
       trusted: s.trusted.map((t) => t.trim()).filter(Boolean),
       blocked: s.blocked.map((t) => t.trim()).filter(Boolean),
-    });
+    }));
     revalidatePath('/', 'layout');
     return true as const;
   });

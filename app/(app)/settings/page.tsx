@@ -2,13 +2,16 @@ import { DEFAULT_SETTINGS, getSettings, sql } from '@/lib/db';
 import { feedHealth } from '@/lib/archive';
 import SettingsClient from './SettingsClient';
 import { dailyLimit, totals } from '@/lib/ai-meter';
+import { member } from '@/lib/access';
 
 export default async function SettingsPage() {
+  const admin=(await member()).role==='admin';
   const s = await getSettings().catch(() => DEFAULT_SETTINGS);
   const health = await Promise.resolve().then(() => feedHealth(sql())).catch(() => null);
   const usage = await Promise.resolve().then(() => totals(sql())).catch(()=>null);
   return <>
-    <SettingsClient initial={s} health={health} />
+    {!admin && <span className="muted">Змінювати налаштування може адміністратор.</span>}
+    <div inert={!admin} style={{display:'contents'}}><SettingsClient initial={s} health={health} /></div>
     <section id="ai-usage" style={{display:'grid',gap:12}}>
       <h2 className="sec">Використання AI за сьогодні · Київ</h2>
       <span className="sub">Ранкова добірка · {process.env.MORNING_SEARCH==='rss'?'лише RSS':'змішаний пошук'}. Режим відбору RSS · {process.env.RSS_RANKER || 'local'}.</span>

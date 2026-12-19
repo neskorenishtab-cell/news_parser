@@ -2,6 +2,7 @@
 
 import { ensureSchema, getSettings, sql } from '@/lib/db';
 import { materialHistory } from '@/lib/materials';
+import { member } from '@/lib/access';
 import { feeds } from '@/lib/feed-catalog';
 import { refreshFeeds, refreshTelegram } from '@/lib/feed-store';
 import { channelHandle } from '@/lib/telegram';
@@ -17,6 +18,7 @@ async function archive() {
 }
 
 async function activeSources() {
+  await member();
   const settings = await getSettings();
   const sources: FeedSource[] = feeds.filter(f => settings.feeds.includes(f.url))
     .map(f => ({key:f.url, name:f.name, category:f.category, kind:'rss'}));
@@ -37,10 +39,12 @@ export async function loadChanges(origin:string,url:string) {
 }
 
 export async function changeMarks(urls: string[], action: Mark) {
+  await member();
   return markFeed(await archive(), urls, action);
 }
 
 export async function collectNow() {
+  await member();
   const s = await getSettings();
   const until = Date.now();
   const [rss, tg] = await Promise.all([

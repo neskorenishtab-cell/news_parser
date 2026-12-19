@@ -11,9 +11,10 @@ const LINKS = [
   { href: '/drafts', label: 'Чернетки', count: true },
   { href: '/settings', label: 'Стиль і шаблони' },
   { href: '/system', label: 'Стан системи' },
+  { href: '/team', label: 'Команда та журнал' },
 ];
 
-export default function Nav({ drafts, name }: { drafts: number; name: string }) {
+export default function Nav({ drafts, name, admin }: { drafts: number; name: string; admin:boolean }) {
   const path = usePathname();
   const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
   return (
@@ -23,7 +24,7 @@ export default function Nav({ drafts, name }: { drafts: number; name: string }) 
         <small>Редакція новин</small>
       </div>
       <div className="links">
-        {LINKS.map((l) => (
+        {LINKS.filter(l=>admin || l.href!=='/team').map((l) => (
           <Link key={l.href} href={l.href} className={active(l.href) ? 'on' : ''}>
             {l.label}
             {l.count && drafts > 0 ? <span className="count">{drafts}</span> : null}

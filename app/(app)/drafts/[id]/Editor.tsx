@@ -61,11 +61,14 @@ function tgNodes(text: string) {
   return out;
 }
 
-export default function Editor({ draft, telegramReady, related }: {
+export default function Editor({ draft, telegramReady, related,role }: {
+  role:import('@/lib/auth').Role;
   draft: Draft; telegramReady: boolean; related:Awaited<ReturnType<typeof relatedDrafts>>;
 }) {
   const router = useRouter();
   const [d, setD] = useState(draft);
+  const canPublish=role!=='author';
+  const readOnly=d.status==='published' || (!canPublish && d.status!=='draft');
   const [version, setVersion] = useState(draft.updated_at);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [msg, setMsg] = useState('');
@@ -114,7 +117,7 @@ export default function Editor({ draft, telegramReady, related }: {
     return queue.current;
   };
   const patch = (p: DraftPatch, now = false) => {
-    if (d.status==='published') return;
+    if (readOnly) return;
     edits.current++;
     setProposal(undefined);
     setTitles([]);
@@ -267,7 +270,7 @@ export default function Editor({ draft, telegramReady, related }: {
       <div className="cols" style={{ gap: 28 }}>
         <section aria-label="Картинка" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <img src={img} alt="Картинка посту" style={{ display: 'block', width: '100%', maxHeight: 640, objectFit: 'contain', background: 'var(--bg)', border: '1px solid var(--line)' }} />
-          <div inert={d.status==='published'} style={{display:'contents'}}>
+          <div inert={readOnly} style={{display:'contents'}}>
           <div className="field">Шаблон
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
               {TEMPLATES.map((t) => (
@@ -309,7 +312,7 @@ export default function Editor({ draft, telegramReady, related }: {
           <label className="field">Заголовок на картинці
             <input readOnly={d.status==='published'} value={d.headline} onChange={(e) => patch({ headline: e.target.value })} />
           </label>
-          {d.status!=='published' && <>
+          {!readOnly && <>
             <button type="button" className="btn sm" onClick={suggest} disabled={busy}>{B('titles')}Запропонувати 5 заголовків</button>
             {titles.length>0 && <div style={{display:'grid',gap:8}}>
               <span className="sub">Виберіть заголовок для картинки. Текст поста залишиться без змін.</span>
@@ -345,14 +348,14 @@ export default function Editor({ draft, telegramReady, related }: {
             </div>
           </div>
           <label className="field">Текст посту · **жирний**, __курсив__
-            <textarea readOnly={d.status==='published'} rows={12} value={d.text} onChange={(e) => patch({ text: e.target.value })} />
+            <textarea readOnly={readOnly} rows={12} value={d.text} onChange={(e) => patch({ text: e.target.value })} />
           </label>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn" onClick={copy}>Копіювати текст</button>
             <span className="muted num">{d.text.replace(/\*\*|__/g, '').length} знаків{d.text.length > 1000 ? ' · піде окремим повідомленням під картинкою' : ''}</span>
           </div>
 
-          {d.status !== 'published' ? (
+          {!readOnly ? (
             <div className="field">
               <span className="sub">Claude підготує варіант для перегляду. Зміни набудуть чинності після застосування.</span>
               <div className="row">
@@ -394,7 +397,7 @@ export default function Editor({ draft, telegramReady, related }: {
               <p className="sub">Перед зміною {v.editor ? '· '+v.editor : ''} · Шаблон {v.content.template} · Фото {v.content.photos.length}</p>
               <strong>{v.content.headline}</strong>
               <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{v.content.text}</p>
-              {d.status!=='published' && <button className="btn sm" type="button" disabled={busy} onClick={()=>{
+              {!readOnly && <button className="btn sm" type="button" disabled={busy} onClick={()=>{
                 if (confirm('Відновити текст, картку та фото? Поточна версія залишиться в історії.')) patch(v.content,true);
               }}>Відновити версію</button>}
             </details>)}
@@ -410,7 +413,7 @@ export default function Editor({ draft, telegramReady, related }: {
             {d.status === 'draft' ? (
               <button type="button" className="btn" disabled={busy} onClick={() => setStatus('review', 'Надіслано на погодження')}>{B('review')}Надіслати на погодження</button>
             ) : null}
-            {d.status === 'review' ? (
+            {canPublish && d.status === 'review' ? (
               <div className="row" style={{ gap: 8 }}>
                 <label className="field" style={{width:'100%'}}>Коментар при поверненні на доопрацювання
                   <textarea rows={2} maxLength={500} value={feedback} disabled={busy}
@@ -420,7 +423,7 @@ export default function Editor({ draft, telegramReady, related }: {
                 <button type="button" className="btn" disabled={busy} onClick={() => setStatus('draft', 'Повернуто в чернетки')}>{B('draft')}Повернути на доопрацювання</button>
               </div>
             ) : null}
-            {d.status === 'scheduled' && d.scheduled_at ? (
+            {canPublish && d.status === 'scheduled' && d.scheduled_at ? (
               <div className="row" style={{ gap: 8 }}>
                 <span className="ok">Вийде {kyivDateTimeLabel(d.scheduled_at)}</span>
                 <button type="button" className="btn sm" disabled={busy} onClick={() => setStatus('approved', 'Планування скасовано')}>{B('approved')}Скасувати планування</button>
@@ -431,7 +434,7 @@ export default function Editor({ draft, telegramReady, related }: {
                 Вийшов {d.published_at ? kyivDateTimeLabel(d.published_at) : ''}.{' '}
                 {d.tg_message_id ? <a href={`https://t.me/${channel}/${d.tg_message_id}`} target="_blank" rel="noopener noreferrer">Відкрити в каналі</a> : null}
               </span>
-            ) : (
+            ) : !canPublish ? <span className="muted">Погодження та публікація доступні редактору.</span> : (
               <>
                 <div className="row" style={{ alignItems: 'flex-end', gap: 8 }}>
                   <label className="field" style={{ flex: '0 1 230px' }}>Коли (за київським часом)
@@ -458,9 +461,9 @@ export default function Editor({ draft, telegramReady, related }: {
             {msg ? <span className="ok">{msg}</span> : null}
             {err ? <span className="err">{err}</span> : null}
           </div>
-          <form action={deleteDraftAction.bind(null, d.id)} onSubmit={(e) => { if (!confirm('Видалити чернетку разом з усіма її версіями назавжди?')) e.preventDefault(); }}>
+          {role==='admin' && <form action={deleteDraftAction.bind(null, d.id)} onSubmit={(e) => { if (!confirm('Видалити чернетку разом з усіма її версіями назавжди?')) e.preventDefault(); }}>
             <button type="submit" className="btn link danger">Видалити чернетку</button>
-          </form>
+          </form>}
         </section>
       </div>
     </>

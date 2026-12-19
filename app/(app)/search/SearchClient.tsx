@@ -1,4 +1,5 @@
 'use client';
+import { useMode } from '@/components/Mode';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { digestAction, postFromNewsAction, searchAction, skipAction, type SearchHit } from '../../actions';
@@ -47,8 +48,9 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
   const [period, setPeriod] = useState(72);
   const [region, setRegion] = useState(REGIONS[0]);
   const [lvivFirst, setLvivFirst] = useState(true);
-  const [web, setWeb] = useState(true);
-  const [official, setOfficial] = useState(true);
+  const canWeb=useMode()==='claude';
+  const [web, setWeb] = useState(canWeb);
+  const [official, setOfficial] = useState(canWeb);
   const [telegram, setTelegram] = useState(channels > 0);
   const rssOnly = rss && !web && !official && !telegram;
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -129,15 +131,15 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
         </div>
         <div className="chips">
           <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Де шукати:</span>
-          <label className="check boxed"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Сайти медіа</label>
-          <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label>
+          {canWeb && <><label className="check boxed"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Сайти медіа</label>
+          <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label></>}
           <label className="check boxed"><input type="checkbox" checked={telegram} disabled={!channels} onChange={(e) => setTelegram(e.target.checked)} /> Telegram-канали · {channels}</label>
           <label className="check boxed"><input type="checkbox" checked={rss} disabled={!feeds} onChange={e => setRss(e.target.checked)} /> RSS · {feeds}</label>
           {feeds > 0 && <button className="btn sm" type="button" onClick={() => {setRss(true); setTelegram(false); setWeb(false); setOfficial(false);}}>Лише RSS без Claude</button>}
           <Link href="/settings#feeds" style={{ fontSize: 14, fontWeight: 600 }}>Керувати джерелами</Link>
         </div>
         <div className="chips">
-          {rssOnly ? <span className="sub">RSS враховує тему й період. Назву регіону додайте до теми. Для створення постів і дайджестів потрібен Claude.</span> : <>
+          {rssOnly || !canWeb ? <span className="sub">Пошук за темою і періодом. Назву регіону додайте до теми.</span> : <>
           <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Регіон:</span>
           {REGIONS.map((r) => (
             <button key={r} type="button" className={`chip${region === r ? ' on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>{r}</button>

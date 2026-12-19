@@ -6,6 +6,7 @@ import { ensureDelivery, type Delivery } from './delivery';
 import { migrateMaterials } from './migrations';
 import { ensureAudit } from './audit';
 import { ensureSearchStats } from './analytics';
+import { feeds as catalog } from './feed-catalog';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
@@ -99,6 +100,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 let _sql: ReturnType<typeof neon> | null = null;
 export function sql() {
+  const local=(globalThis as typeof globalThis & {newsDemoQuery?:ReturnType<typeof neon>}).newsDemoQuery;
+  if (local && !process.env.VERCEL) return local;
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL не налаштовано');
   if (!_sql) _sql = neon(process.env.DATABASE_URL);
   return _sql;
@@ -165,7 +168,9 @@ function toDraft(r: Row): Draft {
 export async function getSettings(): Promise<Settings> {
   await ensureSchema();
   const rows = (await sql()`SELECT data FROM settings WHERE id = 1`) as Row[];
-  return { ...DEFAULT_SETTINGS, ...((rows[0]?.data as Partial<Settings>) ?? {}) };
+  const demo='newsDemoQuery' in globalThis && !process.env.VERCEL;
+  return { ...DEFAULT_SETTINGS, ...(demo?{feeds:catalog.slice(0,3).map(f=>f.url),morningLimit:0}:{}),
+    ...((rows[0]?.data as Partial<Settings>) ?? {}) };
 }
 
 export async function saveSettings(s: Settings) {

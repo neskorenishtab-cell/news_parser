@@ -2,6 +2,8 @@ import { member } from '@/lib/access';
 import Nav from '@/components/Nav';
 import { counts } from '@/lib/db';
 import { roles } from '@/lib/auth';
+import { writer } from '@/lib/writer';
+import { ModeProvider } from '@/components/Mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Nav drafts={drafts} name={user.name+' · '+(user.shared?'Спільний вхід':roles[user.role])} admin={user.role==='admin'} />
       <main className="main">
         {dbError ? <div className="card err">{dbError}</div> : null}
-        {children}
+        <span className="muted">{({manual:'Ручний режим · без запитів AI',ollama:'Локальна модель Ollama',gemini:'Gemini · можливі витрати API',claude:'Claude · можливі витрати API'})[writer()]}</span>
+        <ModeProvider mode={writer()} storage={!!process.env.BLOB_READ_WRITE_TOKEN}>{children}</ModeProvider>
       </main>
     </div>
   );

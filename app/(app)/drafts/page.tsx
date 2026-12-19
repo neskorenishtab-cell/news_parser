@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import ActionButton from '@/components/ActionButton';
+import { manualAction } from '../../actions';
 import StatusBadge, { STATUS_LABEL } from '@/components/StatusBadge';
 import { listDrafts, type Draft, type Status } from '@/lib/db';
 import { kyivDateTimeLabel } from '@/lib/dates';
@@ -25,6 +27,7 @@ export default async function Drafts({ searchParams }: { searchParams: Promise<{
     <>
       <div className="head-row">
         <h1 className="page-title">Чернетки</h1>
+        <ActionButton action={manualAction} label="+ Написати вручну" pending="Створюю…" className="btn pri" refresh={false}/>
         <div className="seg" role="tablist">
           {TABS.map((t) => (
             <Link key={t.key} href={`/drafts?s=${t.key}`} role="tab" aria-selected={t.key === tab.key} className={`btn sm${t.key === tab.key ? ' on' : ''}`} style={{ border: 0 }}>{t.label}</Link>

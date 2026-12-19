@@ -8,6 +8,7 @@ import { channelKey } from './source-policy';
 import { articleSnapshot, bundleArticles, isRevision, urlKey, type PreviousNews } from './events';
 import type { Source } from './db';
 import { articleSimilarity } from './embeddings';
+import { writer } from './writer';
 
 const clock = new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'});
 
@@ -42,7 +43,7 @@ export async function collectFeeds(selected: string[], range: SearchWindow, topi
     return !blocked.has(key) || (blocked.get(key)==='used' && isRevision(a,prior.get(key)));
   });
   const selectedArticles = shortlist(candidates, topic, [], trust);
-  const groups = bundleArticles(selectedArticles, await articleSimilarity(selectedArticles));
+  const groups = bundleArticles(selectedArticles, writer()==='manual' || process.env.VERCEL ? undefined : await articleSimilarity(selectedArticles));
   const articles = groups.map(group => group[0]);
   const links = new Map<string,Source[]>(groups.map(group => [group[0].url, group.map(a => ({
     type:'rss', name:feeds.find(f=>f.url===a.feed)?.name ?? 'RSS', url:a.url, feed:a.feed,

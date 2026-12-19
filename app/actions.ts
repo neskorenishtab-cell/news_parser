@@ -27,7 +27,8 @@ import { channelHandle, selectPosts } from '@/lib/telegram';
 import { searchWindow } from '@/lib/search-period';
 import { feeds } from '@/lib/feed-catalog';
 import { collectFeeds, collectTelegram } from '@/lib/feed-store';
-import { rssEvents, reviewWithCache } from '@/lib/ai-routing';
+import { rssEvents, reviewWithCache, localPosts } from '@/lib/ai-routing';
+import { writer } from '@/lib/writer';
 import { channelKey, intervalFor } from '@/lib/source-policy';
 import { editorialRank, validWeights, type Breakdown } from '@/lib/editorial';
 import { groupEvents, urlKey, type EventInfo } from '@/lib/events';
@@ -84,11 +85,15 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
       p.telegram && s.channels.length ? collectTelegram(s.channels, range) : null,
       collectFeeds(p.rss ? s.feeds : [], range, p.topic, seen, s.feedTrust, history),
     ]);
-    if (p.rss && !p.web && !p.official && !p.telegram) {
+    if (writer()!=='claude' || (p.rss && !p.web && !p.official && !p.telegram)) {
       const { hits, mode } = await rssEvents(articles, p.topic, links);
+      const posts=telegram?localPosts(selectPosts(telegram.posts,p.topic,[...seen.keys()]),p.topic):[];
+      hits.push(...posts);
       const ranked=editorialRank(groupEvents(hits,history,seen),s,range.until,p.lvivFirst);
       await recordSearch(sql(),'manual',ranked);
-      return {hits:ranked, failed, mode};
+      return {hits:ranked, failed, mode,channels:telegram?{
+        total:telegram.posts.length,selected:posts.length,warnings:telegram.warnings,
+      }:undefined};
     }
     const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
     const found = await searchNews({
@@ -195,6 +200,12 @@ export async function citationsAction(urls:string[]): Promise<Result<CitationRep
 export async function skipAction(urls: string[]) {
   await member();
   await Promise.all(urls.map((u) => markSeen(u, 'skip')));
+}
+
+export async function manualAction(): Promise<Result<number>> {
+  const r=await safe(async()=> (await createDraft({origin:'manual',title:'Нова чернетка',author:await me()})).id);
+  if (r.ok) redirect('/drafts/'+r.data);
+  return r;
 }
 
 export async function postFromNewsAction(ev: FoundEvent): Promise<Result<number>> {

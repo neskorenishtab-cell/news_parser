@@ -4,7 +4,7 @@ import AutomationPanel from './AutomationPanel';
 import { member } from '@/lib/access';
 import { counts, customDates, listDrafts } from '@/lib/db';
 import { daysLeftLabel, kyivParts, MONTHS_GEN, MONTHS_SHORT, upcomingDates, WEEKDAYS } from '@/lib/dates';
-import { greetingAction, statusAction } from '../actions';
+import { greetingAction, statusAction, manualAction } from '../actions';
 
 export const maxDuration = 300;
 
@@ -32,7 +32,10 @@ export default async function Home() {
           <span className="eyebrow">{WEEKDAYS[p.wd][0].toUpperCase() + WEEKDAYS[p.wd].slice(1)}, {p.d} {MONTHS_GEN[p.m - 1]}</span>
           <h1 className="page-title">Сьогодні в редакції</h1>
         </div>
-        <Link className="btn" href="/feed">До стрічки новин →</Link>
+        <div className="row">
+          <ActionButton action={manualAction} label="+ Написати вручну" pending="Створюю…" className="btn pri" refresh={false}/>
+          <Link className="btn" href="/feed">До стрічки новин →</Link>
+        </div>
       </div>
       <div className="kpis">
         {kpis.map((k) => (

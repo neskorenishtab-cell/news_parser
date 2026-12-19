@@ -42,7 +42,7 @@ export default function SettingsClient({ initial, health }: { initial: Settings;
         </div>
       </div>
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2 className="sec">Які шаблони Claude може обирати сам</h2>
+        <h2 className="sec">Шаблони для автоматичної генерації</h2>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
           {TPL.map((t) => (
             <label key={t.id} className="card" style={{ gap: 4, cursor: 'pointer' }}>
@@ -56,12 +56,12 @@ export default function SettingsClient({ initial, health }: { initial: Settings;
       <div className="cols">
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2 className="sec">Правила тексту</h2>
-          <span className="sub">Claude дотримується їх у кожному пості.</span>
+          <span className="sub">Модель отримує ці правила для кожного поста.</span>
           <label className="field" aria-label="Правила тексту">
             <textarea rows={14} value={s.style} onChange={(e) => setS({ ...s, style: e.target.value })} />
           </label>
           <h2 className="sec">Приклади ваших постів</h2>
-          <span className="sub">2–5 найкращих, розділіть рядком ---. Claude переймає з них манеру.</span>
+          <span className="sub">2–5 найкращих, розділіть рядком ---. Модель використовує їх як приклади.</span>
           <label className="field"><textarea rows={10} value={s.samples} onChange={(e) => setS({ ...s, samples: e.target.value })} placeholder={'Перший пост…\n---\nДругий пост…'} /></label>
           <label className="field">Підпис на картинках
             <input value={s.footer} onChange={(e) => setS({ ...s, footer: e.target.value })} />

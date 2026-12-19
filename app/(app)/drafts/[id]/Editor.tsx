@@ -6,6 +6,7 @@ import PhotoPicker from '@/components/PhotoPicker';
 import { accents, cardOptions, scales, spacing } from '@/lib/card-options';
 import CardExport from './CardExport';
 import StatusBadge from '@/components/StatusBadge';
+import { useMode } from '@/components/Mode';
 import type { relatedDrafts } from '@/lib/materials';
 import FactPanel from './FactPanel';
 import { postFormats } from '@/lib/post-tools';
@@ -68,6 +69,7 @@ export default function Editor({ draft, telegramReady, related,role }: {
   const router = useRouter();
   const [d, setD] = useState(draft);
   const canPublish=role!=='author';
+  const canGenerate=useMode()!=='manual';
   const readOnly=d.status==='published' || (!canPublish && d.status!=='draft');
   const [version, setVersion] = useState(draft.updated_at);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -312,7 +314,7 @@ export default function Editor({ draft, telegramReady, related,role }: {
           <label className="field">Заголовок на картинці
             <input readOnly={d.status==='published'} value={d.headline} onChange={(e) => patch({ headline: e.target.value })} />
           </label>
-          {!readOnly && <>
+          {!readOnly && canGenerate && <>
             <button type="button" className="btn sm" onClick={suggest} disabled={busy}>{B('titles')}Запропонувати 5 заголовків</button>
             {titles.length>0 && <div style={{display:'grid',gap:8}}>
               <span className="sub">Виберіть заголовок для картинки. Текст поста залишиться без змін.</span>
@@ -355,9 +357,9 @@ export default function Editor({ draft, telegramReady, related,role }: {
             <span className="muted num">{d.text.replace(/\*\*|__/g, '').length} знаків{d.text.length > 1000 ? ' · піде окремим повідомленням під картинкою' : ''}</span>
           </div>
 
-          {!readOnly ? (
+          {!readOnly && canGenerate ? (
             <div className="field">
-              <span className="sub">Claude підготує варіант для перегляду. Зміни набудуть чинності після застосування.</span>
+              <span className="sub">Модель підготує варіант для перегляду. Зміни набудуть чинності після застосування.</span>
               <div className="row">
                 <label className="field" style={{flex:'1 1 190px'}}>Формат поста
                   <select value={postFormat} onChange={e=>setPostFormat(Number(e.target.value))}>

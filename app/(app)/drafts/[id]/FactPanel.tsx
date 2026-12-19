@@ -1,5 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
+import { useMode } from '@/components/Mode';
 import { checkDraftAction, type DraftReport } from '../../../actions';
 
 const kinds = {person:'Ім’я',role:'Посада',quote:'Цитата й авторство',fact:'Твердження'};
@@ -7,6 +8,7 @@ const statuses = {supported:'Є опора в тексті',conflict:'Можли
 
 export default function FactPanel({id,text}:{id:number;text:string}) {
   const [pending,start] = useTransition();
+  const mode=useMode();
   const [report,setReport] = useState<DraftReport>();
   const [error,setError] = useState('');
   const check = (gemini=false) => start(async()=>{
@@ -31,11 +33,11 @@ export default function FactPanel({id,text}:{id:number;text:string}) {
       </button>
     </div>
     <span className="sub">Звіряємо числа, дати, час і цитати в тексті та на картці. Збіг у тексті потребує перевірки контексту.</span>
-    <details>
+    {(mode==='gemini' || mode==='claude') && <details>
       <summary style={{cursor:'pointer'}}>Змістова перевірка через Gemini</summary>
       <p className="sub">Google отримає до 6000 символів чернетки з текстом картки та до 3500 символів із кожного з п’яти джерел. Не надсилайте конфіденційні дані. Можливі витрати за тарифом API.</p>
       <button type="button" className="btn sm" disabled={pending} onClick={()=>check(true)}>Надіслати в Gemini для перевірки</button>
-    </details>
+    </details>}
     {error && <span role="alert" className="err">{error}</span>}
     {report && <>
       {report.semanticError && <div role="alert" className="err">{report.semanticError} Локальний звіт нижче.</div>}

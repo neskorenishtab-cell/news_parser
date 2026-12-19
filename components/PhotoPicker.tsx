@@ -2,6 +2,7 @@
 import { upload } from '@vercel/blob/client';
 import { useState } from 'react';
 import { mediaPage } from '@/app/media';
+import { useStorage } from './Mode';
 
 async function shrink(file: File, max = 1600): Promise<Blob> {
   try {
@@ -23,6 +24,7 @@ export default function PhotoPicker({ value, onChange, max = 10 }: { value: stri
   const [err, setErr] = useState('');
   const [library,setLibrary] = useState<Awaited<ReturnType<typeof mediaPage>>>();
   const [loading,setLoading] = useState(false);
+  const storage=useStorage();
   const browse = async (cursor?:string) => {
     setLoading(true);
     setErr('');
@@ -69,7 +71,7 @@ export default function PhotoPicker({ value, onChange, max = 10 }: { value: stri
             {i === 0 ? <span style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 12, background: 'rgba(38,38,38,.85)', padding: '2px 6px' }}>головне</span> : null}
           </div>
         ))}
-        {value.length < max ? (
+        {storage && value.length < max ? (
           <label style={{ aspectRatio: '1 / 1', border: '1px dashed var(--accent)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 14, cursor: 'pointer', textAlign: 'center', padding: 8 }}>
             {busy ? <span className="spinner" aria-hidden="true" /> : '+ Додати'}
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={!!busy || loading} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
@@ -77,11 +79,11 @@ export default function PhotoPicker({ value, onChange, max = 10 }: { value: stri
         ) : null}
       </div>
       <div className="row">
-        <button type="button" className="btn sm" disabled={!!busy || loading} aria-expanded={!!library}
+        {storage ? <button type="button" className="btn sm" disabled={!!busy || loading} aria-expanded={!!library}
           onClick={()=>library ? setLibrary(undefined) : void browse()}>
           {loading?'Завантаження…':library?'Закрити медіатеку':'З медіатеки'}
-        </button>
-        <span className="muted">{value.length} з {max} · Видалення зі списку залишає файл у медіатеці</span>
+        </button> : <span className="muted">Сховище фото не підключено. Можна створити картку без фото.</span>}
+        {storage && <span className="muted">{value.length} з {max} · Видалення зі списку залишає файл у медіатеці</span>}
       </div>
       {library && <>
         {!library.photos.length && <span className="muted">На цій сторінці немає фото.</span>}

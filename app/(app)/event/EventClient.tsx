@@ -26,7 +26,7 @@ export default function EventClient() {
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h1 className="page-title">Пост про свою подію</h1>
-        <span className="sub">Фото й кілька рядків нотаток — решту напише Claude у стилі каналу.</span>
+        <span className="sub">Додайте назву й нотатки, щоб підготувати чернетку для редагування.</span>
       </div>
       <form style={{ maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 16 }} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="field">Фото з події · до 10, перше буде головним

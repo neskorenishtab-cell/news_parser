@@ -9,6 +9,7 @@ import type { FoundEvent } from '@/lib/ai';
 import { articleSnapshot } from '@/lib/events';
 import { periods } from '@/lib/search-period';
 import styles from './feed.module.css';
+import { useMode } from '@/components/Mode';
 
 const initial: FeedFilter = {tab:'all',query:'',category:'',source:'',hours:0};
 const tabs = {all:'Стрічка', saved:'Збережені', hidden:'Приховані'} as const;
@@ -49,6 +50,7 @@ function MaterialChanges({item}:{item:FeedItem}) {
 }
 
 export default function FeedClient() {
+  const manual=useMode()==='manual';
   const [page,setPage] = useState<Awaited<ReturnType<typeof loadFeed>>>();
   const [filter,setFilter] = useState(initial);
   const [query,setQuery] = useState('');
@@ -130,7 +132,7 @@ export default function FeedClient() {
       </div>
     </div>
     <div className="muted" role="status">
-      {writing ? 'Claude готує чернетку…' : loading ? 'Оновлення…' : page &&
+      {writing ? 'Готуємо чернетку…' : loading ? 'Оновлення…' : page &&
         <>Архів станом на {clock.format(new Date(page.updated))} за Києвом · {auto ? 'Перевірка щохвилини' : 'Автооновлення на паузі'}</>}
       {notice && <div>{notice}</div>}
     </div>
@@ -170,7 +172,7 @@ export default function FeedClient() {
           <button className="btn" type="button" onClick={()=>{setQuery('');apply({...initial,tab:filter.tab});}}>Скинути</button>
         </div>
       </form>
-      <div className="muted">Закладки й приховування спільні для редакції. Лише кнопки з позначкою Claude запускають генерацію.</div>
+      <div className="muted">Закладки й приховування спільні для редакції. {manual?'У чернетку потрапляє вихідний текст. Відредагуйте його перед публікацією.':'Створення поста або дайджесту викликає модель.'}</div>
       {!!items.length && <div className="row">
         <label className="check"><input type="checkbox" checked={selected.length===items.length}
           onChange={e=>setSelected(e.target.checked?items.map(i=>i.url):[])} />Уся сторінка ({selected.length}/{items.length})</label>
@@ -178,7 +180,7 @@ export default function FeedClient() {
           <button className="btn sm" onClick={()=>mark(filter.tab==='saved'?'unsave':'save')}>{filter.tab==='saved'?'Зняти закладки':'Зберегти'}</button>
           <button className="btn sm" onClick={()=>mark(filter.tab==='hidden'?'show':'hide')}>{filter.tab==='hidden'?'Повернути':'Приховати'}</button>
           <button className="btn sm" disabled={selected.length<2 || selected.length>10}
-            onClick={()=>write(items.filter(i=>selected.includes(i.url)))}>Дайджест із 2–10 новин · Claude</button>
+            onClick={()=>write(items.filter(i=>selected.includes(i.url)))}>Дайджест із 2–10 новин</button>
         </>}
       </div>}
       {page && !items.length && <p>{sources.length ? 'Матеріалів немає. Змініть фільтри або зберіть новини з джерел.' :
@@ -197,7 +199,7 @@ export default function FeedClient() {
           <button className={i.saved?'chip on':'chip'} aria-pressed={i.saved} onClick={()=>mark(i.saved?'unsave':'save',[i.url])}>
             {i.saved?'★ Зняти закладку':'☆ Зберегти'}</button>
           <button className="btn sm" onClick={()=>mark(i.hidden?'show':'hide',[i.url])}>{i.hidden?'Повернути':'Приховати'}</button>
-          <button className="btn sm" onClick={()=>write([i])}>Створити пост · Claude</button>
+          <button className="btn sm" onClick={()=>write([i])}>{manual?'У чернетку':'Створити пост'}</button>
         </div>
       </article>)}
       {(!!history.length || page?.next) && <div className="row">

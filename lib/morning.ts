@@ -7,7 +7,8 @@ import { editorialRank } from './editorial';
 import { groupEvents } from './events';
 import { previousNews, sql } from './db';
 import { recordSearch } from './analytics';
-import { rssEvents } from './ai-routing';
+import { localPosts, rssEvents } from './ai-routing';
+import { writer } from './writer';
 import { morningLimit } from './automation';
 
 export function enabledTemplates(auto: Record<Template, boolean>): Template[] {
@@ -50,7 +51,8 @@ export async function morningDigest() {
   ]);
   if (failed.length) console.warn('RSS unavailable', failed);
   if (telegram?.warnings.length) console.warn('Telegram', telegram.warnings);
-  const found = rssOnly ? (await rssEvents(articles,s.topics.join('; '),links)).hits : await searchNews({
+  const archiveOnly=rssOnly || writer()!=='claude';
+  const found = archiveOnly ? (await rssEvents(articles,s.topics.join('; '),links)).hits : await searchNews({
     articles,
     topic: s.topics.join('; '),
     range,
@@ -62,7 +64,8 @@ export async function morningDigest() {
     exclude: [...seen.keys()],
     settings: s,
   });
-  const grouped = groupEvents(rssOnly ? found : found.map(e => ({...e,
+  if (archiveOnly && telegram) found.push(...localPosts(selectPosts(telegram.posts,s.topics.join('; '),[...seen.keys()]),s.topics.join('; ')));
+  const grouped = groupEvents(archiveOnly ? found : found.map(e => ({...e,
     sources:e.sources.flatMap(source => links.get(source.url) ?? [source]),
   })), history, seen);
   await recordSearch(sql(),'morning',grouped);

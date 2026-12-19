@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/event', label: 'Своя подія' },
   { href: '/calendar', label: 'Календар' },
   { href: '/drafts', label: 'Чернетки', count: true },
+  { href: '/analytics', label: 'Аналітика' },
   { href: '/settings', label: 'Стиль і шаблони' },
   { href: '/system', label: 'Стан системи' },
   { href: '/team', label: 'Команда та журнал' },

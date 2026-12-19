@@ -24,7 +24,7 @@ async function ask(prompt: string, opts:Options = {}) {
   // Only the moving search window is bucketed. The result is filtered again against the exact range.
   const cachePrompt = opts.search ? prompt.replace(/Період публікації від (\S+) до (\S+Z)\./,
     (_,from,to)=>'Період '+(Date.parse(to)-Date.parse(from))+' мс, вікно '+Math.floor(Date.parse(to)/120000)) : prompt;
-  return managed(sql(),{provider:'claude',model,task:opts.search?'search':'write',ttl:opts.webSearch || opts.search ? 120000:600000},
+  return managed(sql(),{provider:'claude',model,task:opts.search?'search':opts.headlines?'headlines':'write',ttl:opts.webSearch || opts.search ? 120000:600000},
     [cachePrompt,opts],usage=>generate(api,model,prompt,opts,usage));
 }
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { member, tracked } from '@/lib/access';
+import { recordSearch } from '@/lib/analytics';
 import { morningLimit, reviewDecision } from '@/lib/automation';
 import {
   addCustomDate,
@@ -85,7 +86,9 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     ]);
     if (p.rss && !p.web && !p.official && !p.telegram) {
       const { hits, mode } = await rssEvents(articles, p.topic, links);
-      return { hits: editorialRank(groupEvents(hits,history,seen),s,range.until,p.lvivFirst), failed, mode };
+      const ranked=editorialRank(groupEvents(hits,history,seen),s,range.until,p.lvivFirst);
+      await recordSearch(sql(),'manual',ranked);
+      return {hits:ranked, failed, mode};
     }
     const selected = telegram ? selectPosts(telegram.posts, p.topic, [...seen.keys()]) : null;
     const found = await searchNews({
@@ -103,7 +106,9 @@ export async function searchAction(p: SearchInput): Promise<Result<{hits: Search
     const hits = groupEvents(found.map(e => ({...e,
       sources:e.sources.flatMap(source => links.get(source.url) ?? [source]),
     })), history, seen);
-    return { hits: editorialRank(hits,s,range.until,p.lvivFirst), failed, channels: telegram ? {
+    const ranked=editorialRank(hits,s,range.until,p.lvivFirst);
+    await recordSearch(sql(),'manual',ranked);
+    return { hits: ranked, failed, channels: telegram ? {
       total: telegram.posts.length, selected: selected?.length ?? 0, warnings: telegram.warnings,
     } : undefined };
   });

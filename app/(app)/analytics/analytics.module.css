@@ -1,0 +1,17 @@
+.scroll { overflow-x: auto; padding-block: 4px; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 11px 12px; text-align: right; border-bottom: 1px solid var(--line); }
+.table thead th { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.table th:first-child { min-width: 175px; max-width: 340px; text-align: left; overflow-wrap: anywhere; }
+.table tbody tr:hover { background: var(--raised); }
+.track { height: 4px; background: var(--line-2); margin-top: 8px; }
+.track div { height: 100%; background: var(--accent); }
+.signals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 22px; }
+.value { color: var(--accent); font-size: 22px; font-variant-numeric: tabular-nums; }
+.plot { display: flex; height: 162px; border-bottom: 1px solid var(--line-2); margin-bottom: 8px;
+  background: repeating-linear-gradient(to top,transparent 0 39px,var(--line) 39px 40px); }
+.plot button { flex: 1; padding: 0 2px; display: flex; align-items: flex-end; justify-content: center;
+  border: none; background: transparent; cursor: pointer; outline-offset: -2px; }
+.plot button span { background: var(--tg); width: 100%; max-width: 64px; }
+.plot button[aria-pressed=true] { background: rgb(242 169 74 / 8%); }
+.plot button[aria-pressed=true] span { background: var(--accent); }

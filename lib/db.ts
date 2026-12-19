@@ -5,6 +5,7 @@ import { ensureVersions } from './versions';
 import { ensureDelivery, type Delivery } from './delivery';
 import { migrateMaterials } from './migrations';
 import { ensureAudit } from './audit';
+import { ensureSearchStats } from './analytics';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
@@ -135,6 +136,7 @@ export function ensureSchema() {
       await ensureDelivery(q);
       await migrateMaterials(q);
       await ensureAudit(q);
+      await ensureSearchStats(q);
       await q`CREATE TABLE IF NOT EXISTS seen (url text PRIMARY KEY, reason text NOT NULL DEFAULT 'used', at timestamptz NOT NULL DEFAULT now())`;
       await q`CREATE TABLE IF NOT EXISTS custom_dates (id serial PRIMARY KEY, md text NOT NULL, name text NOT NULL)`;
     })().catch((e) => {

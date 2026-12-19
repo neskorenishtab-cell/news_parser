@@ -5,7 +5,8 @@ import { searchWindow } from './search-period';
 import { collectFeeds, collectTelegram } from './feed-store';
 import { editorialRank } from './editorial';
 import { groupEvents } from './events';
-import { previousNews } from './db';
+import { previousNews, sql } from './db';
+import { recordSearch } from './analytics';
 import { rssEvents } from './ai-routing';
 import { morningLimit } from './automation';
 
@@ -64,6 +65,7 @@ export async function morningDigest() {
   const grouped = groupEvents(rssOnly ? found : found.map(e => ({...e,
     sources:e.sources.flatMap(source => links.get(source.url) ?? [source]),
   })), history, seen);
+  await recordSearch(sql(),'morning',grouped);
   const fresh = editorialRank(grouped, s, range.until, true)
     .filter(e => !e.seen && !e.previousId && !e.review).slice(0, limit);
   const made = await Promise.allSettled(fresh.map((e) => draftFromEvent(e, 'Ранкова добірка', 'morning',s)));

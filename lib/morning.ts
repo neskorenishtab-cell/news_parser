@@ -17,6 +17,8 @@ export async function draftFromEvent(ev: FoundEvent, author: string | null, orig
   const s = settings ?? await getSettings();
   const allowWeb = origin !== 'morning' || process.env.MORNING_SEARCH !== 'rss';
   const w = await writeFromNews(ev, s, enabledTemplates(s.autoTemplates), allowWeb);
+  // Resolve against the current database, ignoring any client-supplied previousId.
+  const match=origin==='search' ? groupEvents([ev],await previousNews(),new Map())[0] : undefined;
   return createDraft({
     kind: 'news',
     status: origin==='morning' && s.morningReview===true ? 'review' : 'draft',
@@ -29,7 +31,7 @@ export async function draftFromEvent(ev: FoundEvent, author: string | null, orig
     template: w.template,
     text: w.text,
     fields: { ...w.fields, number: w.fields.number || ev.numbers[0]?.value },
-  });
+  },match);
 }
 
 // Finds news on the saved topics and turns the best few into drafts.

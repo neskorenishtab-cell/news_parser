@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { relatedDrafts } from '@/lib/materials';
 import { getDraft, ensureSchema, sql } from '@/lib/db';
 import { expireDelivery } from '@/lib/delivery';
 import DeliveryPanel from './DeliveryPanel';
@@ -13,5 +14,6 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
   if (!d) notFound();
   if (d.status!=='published' && (d.delivery==='sending' || d.delivery==='check' || d.photo_id))
     return <DeliveryPanel draft={d}/>;
-  return <Editor draft={d} telegramReady={!!process.env.TELEGRAM_BOT_TOKEN && !!process.env.TELEGRAM_CHANNEL_ID} />;
+  const related=await relatedDrafts(sql(),d.id);
+  return <Editor draft={d} related={related} telegramReady={!!process.env.TELEGRAM_BOT_TOKEN && !!process.env.TELEGRAM_CHANNEL_ID} />;
 }

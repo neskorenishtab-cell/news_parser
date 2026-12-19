@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { evidenceRows } from '../lib/archive.ts';
+import { migrateArchive } from '../lib/migrations.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { storeArticles, archivedArticles, storePosts, archivedPosts, recordChecks, feedHealth } from '../lib/archive.ts';
@@ -28,6 +29,7 @@ test('a failed feed retains the last successful check, even for overlapping runs
 });
 
 test('RSS archive retains rows across retries and outages, filters by time and selected feeds', async () => {
+  await migrateArchive(query);
   const a = { feed:'one', url:'https://example.org/1', title:'Заголовок', summary:'Опис', published };
   assert.equal(await storeArticles(query, [a, {...a, feed:'two'}, {...a, url:'old', published:'2026-12-16T12:00:00Z'}]),3);
   assert.equal(await storeArticles(query,[a]),0);
@@ -40,6 +42,7 @@ test('RSS archive retains rows across retries and outages, filters by time and s
 });
 
 test('Telegram archive updates edited posts, batches inserts, and preserves earlier results', async () => {
+  await migrateArchive(query);
   const posts = Array.from({length:101}, (_,i) => ({
     channel:'news', url:'https://t.me/news/'+i, text:'Допис '+i, date:published,
   }));

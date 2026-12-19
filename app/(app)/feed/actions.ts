@@ -1,7 +1,7 @@
 'use server';
 
-import { getSettings, sql } from '@/lib/db';
-import { storeArticles, storePosts } from '@/lib/archive';
+import { ensureSchema, getSettings, sql } from '@/lib/db';
+import { materialHistory } from '@/lib/materials';
 import { feeds } from '@/lib/feed-catalog';
 import { refreshFeeds, refreshTelegram } from '@/lib/feed-store';
 import { channelHandle } from '@/lib/telegram';
@@ -10,20 +10,30 @@ import { ensureMarks, markFeed, readFeed, type FeedSource, type Cursor, type Mar
 let ready: Promise<void> | undefined;
 async function archive() {
   const q = sql();
-  ready ??= Promise.all([storeArticles(q, []), storePosts(q, []), ensureMarks(q)])
-    .then(() => undefined).catch(error => { ready = undefined; throw error; });
+  await ensureSchema();
+  ready ??= ensureMarks(q).catch(error => { ready = undefined; throw error; });
   await ready;
   return q;
 }
 
-export async function loadFeed(filter: FeedFilter, cursor: Cursor | null) {
+async function activeSources() {
   const settings = await getSettings();
   const sources: FeedSource[] = feeds.filter(f => settings.feeds.includes(f.url))
     .map(f => ({key:f.url, name:f.name, category:f.category, kind:'rss'}));
   for (const handle of new Set(settings.channels.map(channelHandle).filter(Boolean))) {
     sources.push({key:'@'+handle, name:'@'+handle, category:'Telegram', kind:'telegram'});
   }
+  return sources;
+}
+
+export async function loadFeed(filter: FeedFilter, cursor: Cursor | null) {
+  const sources=await activeSources();
   return {...await readFeed(await archive(), sources, filter, cursor), sources};
+}
+
+export async function loadChanges(origin:string,url:string) {
+  if (!(await activeSources()).some(s=>s.key===origin)) throw new Error('Джерело вимкнено');
+  return materialHistory(sql(),origin,url);
 }
 
 export async function changeMarks(urls: string[], action: Mark) {

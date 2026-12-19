@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
+import { migrateArchive } from '../lib/migrations.ts';
 import { storeArticles, storePosts } from '../lib/archive.ts';
 import { ensureMarks, readFeed, markFeed } from '../lib/news-feed.ts';
 
@@ -17,6 +18,7 @@ const read = (filter={},cursor=null) => readFeed(q,sources,
   {tab:'all',hours:0,source:'',category:'',query:'',...filter},cursor,now);
 const article = (url,feed='a',hours=2) => ({feed,url,title:'ЛЬВІВ',summary:'Анонс',published:date(hours)});
 test.before(async () => {
+  await migrateArchive(q);
   await ensureMarks(q);
   await storeArticles(q,[article('one'),article('one','b',5),article('two','b',25),
     article('future','a',-1),article('disabled','off')]);

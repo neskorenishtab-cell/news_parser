@@ -1,4 +1,4 @@
-import { sql } from './db';
+import { ensureSchema, sql } from './db';
 import { archivedArticles, archivedPosts, storeArticles, storePosts, recordChecks } from './archive';
 import { feeds } from './feed-catalog';
 import { downloadBatch, shortlist } from './rss';
@@ -14,6 +14,7 @@ const clock = new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-di
 export async function refreshFeeds(selected: string[]) {
   const active = feeds.filter(f => selected.includes(f.url));
   if (!active.length) return { active: [], failed: [], received: 0, changed: 0 };
+  await ensureSchema();
   const results = await downloadBatch(active);
   const failed = active.filter((_, i) => results[i].failed).map(f => f.name);
   const articles = results.flatMap(r => r.articles);
@@ -21,7 +22,6 @@ export async function refreshFeeds(selected: string[]) {
   for (let i = 0; i < articles.length; i += 250) {
     changed += await storeArticles(sql(), articles.slice(i, i + 250));
   }
-  if (!articles.length) await storeArticles(sql(), []);
   await recordChecks(sql(), results.map((r,i) => ({
     url: active[i].url, checked: r.checked, count: r.failed ? null : r.articles.length,
   })));
@@ -53,6 +53,7 @@ export async function collectFeeds(selected: string[], range: SearchWindow, topi
 
 export async function refreshTelegram(channels: string[], range: SearchWindow) {
   if (!channels.length) return { received: 0, changed: 0, warnings: [] };
+  await ensureSchema();
   const {posts, warnings, checks} = await fetchChannels(channels, range);
   const changed = await storePosts(sql(), posts);
   await recordChecks(sql(), checks.map(({handle, checked, count}) => ({url:channelKey(handle), checked, count})));

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { digestAction, postFromNewsAction } from '../../actions';
-import { changeMarks, collectNow, loadFeed } from './actions';
+import { changeMarks, collectNow, loadChanges, loadFeed } from './actions';
 import type { Cursor, FeedFilter, FeedItem, FeedSource, Mark } from '@/lib/news-feed';
 import type { FoundEvent } from '@/lib/ai';
 import { articleSnapshot } from '@/lib/events';
@@ -22,6 +22,30 @@ function asEvent(item:FeedItem, source:FeedSource):FoundEvent {
     sources:[{type:source.kind,name:source.name,url,publishedAt:published,
       ...(source.kind==='rss' ? {feed:source.key,...articleSnapshot({...item,feed:source.key})} : {})}],
   };
+}
+
+function MaterialChanges({item}:{item:FeedItem}) {
+  const [versions,setVersions]=useState<Awaited<ReturnType<typeof loadChanges>>>();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  async function open() {
+    if (busy || versions) return;
+    setFailed(false);
+    setBusy(true);
+    try { setVersions(await loadChanges(item.origin,item.url)); }
+    catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  return <details onToggle={e=>{if(e.currentTarget.open) void open();}}>
+    <summary>Джерело оновлено · попередні версії</summary>
+    {busy && <span role="status">Завантаження…</span>}
+    {failed && <button type="button" className="btn sm" onClick={open}>Спробувати ще раз</button>}
+    {versions?.map(v=><div key={v.id} style={{borderTop:'1px solid var(--line)',paddingBlock:10}}>
+      <div className="muted">Опубліковано {clock.format(new Date(v.published))} · Зміну виявлено {clock.format(new Date(v.replaced_at))}</div>
+      {v.title && <b>{v.title}</b>}
+      <div>{v.body}</div>
+    </div>)}
+  </details>;
 }
 
 export default function FeedClient() {
@@ -168,6 +192,7 @@ export default function FeedClient() {
         </div>
         <h2><a href={i.url} target="_blank" rel="noopener noreferrer">{i.title || 'Відкрити джерело'} ↗</a></h2>
         {i.summary && (i.summary.length>320 ? <details><summary>{i.summary.slice(0,320)}…</summary>{i.summary.slice(320)}</details> : i.summary)}
+        {i.last_version && <MaterialChanges key={i.last_version} item={i}/>}
         <div className="row">
           <button className={i.saved?'chip on':'chip'} aria-pressed={i.saved} onClick={()=>mark(i.saved?'unsave':'save',[i.url])}>
             {i.saved?'★ Зняти закладку':'☆ Зберегти'}</button>

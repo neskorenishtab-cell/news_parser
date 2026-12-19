@@ -6,6 +6,7 @@ import PhotoPicker from '@/components/PhotoPicker';
 import { accents, cardOptions, scales, spacing } from '@/lib/card-options';
 import CardExport from './CardExport';
 import StatusBadge from '@/components/StatusBadge';
+import type { relatedDrafts } from '@/lib/materials';
 import FactPanel from './FactPanel';
 import { postFormats } from '@/lib/post-tools';
 import type { Content, Revision } from '@/lib/versions';
@@ -60,7 +61,9 @@ function tgNodes(text: string) {
   return out;
 }
 
-export default function Editor({ draft, telegramReady }: { draft: Draft; telegramReady: boolean }) {
+export default function Editor({ draft, telegramReady, related }: {
+  draft: Draft; telegramReady: boolean; related:Awaited<ReturnType<typeof relatedDrafts>>;
+}) {
   const router = useRouter();
   const [d, setD] = useState(draft);
   const [version, setVersion] = useState(draft.updated_at);
@@ -243,6 +246,16 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             ))}
           </span>
         ) : null}
+        {related.length>0 && <details>
+          <summary style={{cursor:'pointer'}}>Пов’язані матеріали ({related.length})</summary>
+          {related.map(row=><div key={row.id} className="list-row">
+            <div style={{display:'grid',gap:4,flex:'1 1 260px'}}>
+              <Link href={'/drafts/'+row.id} target="_blank" rel="noopener">{row.title || 'Без заголовка'} ↗</Link>
+              <span className="muted">{kyivDateTimeLabel(row.created_at)} · {row.reason}</span>
+            </div>
+            <StatusBadge status={row.status}/>
+          </div>)}
+        </details>}
         {d.note ? <div className="err">{d.status==='draft' && d.delivery==='ready' && <b>На доопрацювання · </b>}{d.note}</div> : null}
         {d.delivery==='retry' && d.delivery_at && <span>Повтор не раніше {kyivDateTimeLabel(d.delivery_at)} · Спроб {d.attempts} з 3</span>}
         {saving==='error' && <div className="err" role="alert">{err}

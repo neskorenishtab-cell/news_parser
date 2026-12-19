@@ -6,7 +6,7 @@ export type FeedFilter = {
   tab:'all'|'saved'|'hidden'; query:string; source:string; category:string; hours:number;
 };
 export type Cursor = { published:string; url:string };
-export type FeedItem = Cursor & { origin:string; title:string; summary:string; saved:boolean; hidden:boolean };
+export type FeedItem = Cursor & { origin:string; title:string; summary:string; saved:boolean; hidden:boolean; last_version:string|null };
 export type Mark = 'save'|'unsave'|'hide'|'show';
 export const pageSize = 20;
 
@@ -35,7 +35,9 @@ export async function readFeed(q:Query,sources:FeedSource[],filter:FeedFilter,cu
   ), unique_items AS (
     SELECT DISTINCT ON (url) * FROM combined ORDER BY url,published DESC,origin
   )
-  SELECT a.*,coalesce(m.saved,false) AS saved,coalesce(m.hidden,false) AS hidden
+  SELECT a.*,coalesce(m.saved,false) AS saved,coalesce(m.hidden,false) AS hidden,
+    (SELECT v.id::text FROM material_versions v WHERE v.url=a.url AND v.origin=a.origin
+      ORDER BY v.id DESC LIMIT 1) AS last_version
   FROM unique_items a LEFT JOIN feed_marks m USING (url)
   WHERE CASE ${filter.tab}::text WHEN 'saved' THEN m.saved WHEN 'hidden' THEN m.hidden ELSE NOT coalesce(m.hidden,false) END
     AND (${term}='' OR strpos(lower(translate(a.title||' '||a.summary,

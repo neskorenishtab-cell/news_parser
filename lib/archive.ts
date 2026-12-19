@@ -46,11 +46,6 @@ export async function feedHealth(q: Query): Promise<FeedHealth[]> {
 }
 
 export async function storeArticles(q: Query, articles: Article[]) {
-  await q`CREATE TABLE IF NOT EXISTS feed_articles (
-    feed text NOT NULL, url text NOT NULL, title text NOT NULL, summary text NOT NULL,
-    published timestamptz NOT NULL, PRIMARY KEY (feed, url)
-  )`;
-  await q`CREATE INDEX IF NOT EXISTS feed_articles_date ON feed_articles (published DESC)`;
   let changed = 0;
   if (articles.length) {
     const changes = await q`INSERT INTO feed_articles (feed, url, title, summary, published)
@@ -75,10 +70,6 @@ export async function archivedArticles(q: Query, active: string[], range: Search
 }
 
 export async function storePosts(q: Query, posts: TgPost[]) {
-  await q`CREATE TABLE IF NOT EXISTS telegram_posts (
-    url text PRIMARY KEY, channel text NOT NULL, body text NOT NULL, published timestamptz NOT NULL
-  )`;
-  await q`CREATE INDEX IF NOT EXISTS telegram_channel_time ON telegram_posts (channel, published DESC)`;
   let changed = 0;
   for (let i = 0; i < posts.length; i += 100) {
     const rows = await q`INSERT INTO telegram_posts (url, channel, body, published)

@@ -3,6 +3,7 @@ import { defaults, type Weights } from './editorial';
 import type { PreviousNews } from './events';
 import { ensureVersions } from './versions';
 import { ensureDelivery, type Delivery } from './delivery';
+import { migrateMaterials } from './migrations';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
@@ -131,6 +132,7 @@ export function ensureSchema() {
       )`;
       await ensureVersions(q);
       await ensureDelivery(q);
+      await migrateMaterials(q);
       await q`CREATE TABLE IF NOT EXISTS seen (url text PRIMARY KEY, reason text NOT NULL DEFAULT 'used', at timestamptz NOT NULL DEFAULT now())`;
       await q`CREATE TABLE IF NOT EXISTS custom_dates (id serial PRIMARY KEY, md text NOT NULL, name text NOT NULL)`;
     })().catch((e) => {
@@ -196,13 +198,16 @@ export async function draftsBetween(from: string, to: string) {
   return rows.map(toDraft);
 }
 
-export async function createDraft(d: Partial<Draft>): Promise<Draft> {
+export async function createDraft(d: Partial<Draft>,relation?:{previousId?:number;review?:string}): Promise<Draft> {
   await ensureSchema();
   const rows = (await sql()`INSERT INTO drafts
-    (kind, status, author, origin, title, sources, headline, tag, template, format, text, fields, photos)
+    (kind, status, author, origin, title, sources, headline, tag, template, format, text, fields, photos,
+      previous_draft_id,relation_note)
     VALUES (${d.kind ?? 'news'}, ${d.status ?? 'draft'}, ${d.author ?? null}, ${d.origin ?? null}, ${d.title ?? ''},
       ${JSON.stringify(d.sources ?? [])}::jsonb, ${d.headline ?? ''}, ${d.tag ?? 'НОВИНИ'}, ${d.template ?? 'A'},
-      ${d.format ?? 'wide'}, ${d.text ?? ''}, ${JSON.stringify(d.fields ?? {})}::jsonb, ${JSON.stringify(d.photos ?? [])}::jsonb)
+      ${d.format ?? 'wide'}, ${d.text ?? ''}, ${JSON.stringify(d.fields ?? {})}::jsonb, ${JSON.stringify(d.photos ?? [])}::jsonb,
+      (SELECT id FROM drafts WHERE id=${relation?.previousId ?? null} AND kind='news' FOR KEY SHARE),
+      ${relation?.review ?? null})
     RETURNING *`) as Row[];
   return toDraft(rows[0]);
 }

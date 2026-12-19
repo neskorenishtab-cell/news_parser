@@ -16,7 +16,6 @@ import {
   saveSettings,
   seenUrls,
   previousNews,
-  updateDraft,
   type CardFields,
   type Format,
   type Settings,
@@ -42,7 +41,8 @@ import { history, saveContent, type Content } from '@/lib/versions';
 import { headlines } from '@/lib/ai';
 import { draftFromEvent } from '@/lib/morning';
 import { publishDraft } from '@/lib/publish';
-import { kyivLocalToIso } from '@/lib/dates';
+import { schedule, confirmMissing, finishDelivery } from '@/lib/delivery';
+import { kyivLocalToIso, isoToKyivLocal } from '@/lib/dates';
 
 async function me() {
   const v = (await cookies()).get(NAME_COOKIE)?.value;
@@ -331,25 +331,35 @@ export async function statusAction(id:number, revision:number, from:Status, stat
   });
 }
 
-export async function scheduleAction(id: number, local: string): Promise<Result<string>> {
+export async function scheduleAction(id:number,local:string,revision:number,from:Status): Promise<Result<string>> {
   return safe(async () => {
     if (!local) throw new Error('Оберіть дату й час');
     const iso = kyivLocalToIso(local);
+    if (isoToKyivLocal(iso)!==local) throw new Error('Цей час не існує за київським календарем.');
     if (new Date(iso) < new Date()) throw new Error('Цей час уже минув');
-    await updateDraft(id, { status: 'scheduled', scheduled_at: iso, note: null });
+    await ensureSchema();
+    await schedule(sql(),id,revision,from,iso);
     revalidatePath('/calendar');
     return iso;
   });
 }
 
-export async function publishAction(id: number): Promise<Result<string>> {
+export async function publishAction(id:number,revision:number,from:Status): Promise<Result<string>> {
   return safe(async () => {
-    const d = await getDraft(id);
-    if (!d) throw new Error('Чернетку не знайдено');
-    if (!d.text.trim()) throw new Error('Текст посту порожній');
-    const n = await publishDraft(d);
+    const sent=await publishDraft(id,revision,from);
+    if (!sent) throw new Error('Пост змінився або вже обробляється. Оновіть сторінку.');
     revalidatePath('/');
-    return n!.published_at!;
+    return sent;
+  });
+}
+
+export async function verifyDeliveryAction(id:number,key:string,messageId:number|null,photoId?:number):Promise<Result<true>> {
+  return safe(async()=>{
+    await ensureSchema();
+    if (messageId===null) await confirmMissing(sql(),id,key,photoId);
+    else await finishDelivery(sql(),id,key,messageId,true);
+    revalidatePath('/');
+    return true as const;
   });
 }
 

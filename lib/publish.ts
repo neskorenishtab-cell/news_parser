@@ -1,26 +1,41 @@
-import { getDraft, getSettings, listDrafts, markSeen, updateDraft, type Draft } from './db';
+import { ensureSchema, getSettings, sql, type Status } from './db';
 import { renderCard } from './cards';
-import { publishToChannel } from './telegram';
+import { plainLength, publishToChannel, TelegramRejected } from './telegram';
+import { claim, duePosts, expireDelivery, finishDelivery, recordPhoto, stopDelivery } from './delivery';
 
-export async function publishDraft(d: Draft) {
-  const s = await getSettings();
-  const png = await (await renderCard(d, s.footer)).arrayBuffer();
-  const messageId = await publishToChannel(png, d.text);
-  await Promise.all(d.sources.map((x) => markSeen(x.url, 'used')));
-  return updateDraft(d.id, { status: 'published', published_at: new Date().toISOString(), tg_message_id: messageId, scheduled_at: d.scheduled_at });
+export async function publishDraft(id:number,revision:number,from:Status,automatic=false) {
+  await ensureSchema();
+  const q=sql();
+  const d=await claim(q,id,revision,from,automatic);
+  if (!d) return null;
+  let sending=false;
+  try {
+    if (!d.text.trim() || plainLength(d.text)>4096)
+      throw new TelegramRejected('Перевірте довжину тексту. Потрібно від 1 до 4096 символів.');
+    const png=d.photo_id ? null : await (await renderCard(d,(await getSettings()).footer)).arrayBuffer();
+    sending=true;
+    const messageId=await publishToChannel(png,d.text,photo=>recordPhoto(q,d,photo));
+    return await finishDelivery(q,id,d.delivery_key!,messageId);
+  } catch (error) {
+    const rejected=error instanceof TelegramRejected;
+    const uncertain=sending && !rejected;
+    const reason=rejected ? error.message : uncertain ? 'Доставку не підтверджено. Перевірте канал.' : 'Не вдалося підготувати картку.';
+    const state=await stopDelivery(q,d,reason,uncertain,rejected ? error.retryAfter : 60);
+    throw new Error(reason+(state==='retry'?' Повтор заплановано.':''));
+  }
 }
 
 export async function publishDue() {
-  const due = (await listDrafts({ status: ['scheduled'] })).filter((d) => d.scheduled_at && new Date(d.scheduled_at) <= new Date());
+  await ensureSchema();
+  await expireDelivery(sql());
+  const due=await duePosts(sql());
+  const started=Date.now();
   const out: { id: number; ok: boolean; error?: string }[] = [];
   for (const d of due) {
+    if (Date.now()-started>150000) break;
     try {
-      const fresh = await getDraft(d.id);
-      if (fresh?.status !== 'scheduled') continue;
-      await publishDraft(fresh);
-      out.push({ id: d.id, ok: true });
+      if (await publishDraft(d.id,d.revision,'scheduled',true)) out.push({ id: d.id, ok: true });
     } catch (e) {
-      await updateDraft(d.id, { note: `Не вдалося опублікувати: ${(e as Error).message}` });
       out.push({ id: d.id, ok: false, error: (e as Error).message });
     }
   }

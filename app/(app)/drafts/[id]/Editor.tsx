@@ -158,7 +158,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
       const note=s==='draft' ? feedback.trim() : '';
       const r = await statusAction(d.id,revision.current,d.status,s,note);
       if (r.ok) {
-        setD(x=>({...x,status:s,scheduled_at:null,note:note || null}));
+        setD(x=>({...x,status:s,scheduled_at:null,note:note || null,delivery:'ready',delivery_at:null}));
         setFeedback('');
       }
       return r;
@@ -243,7 +243,8 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             ))}
           </span>
         ) : null}
-        {d.note ? <div className="err">{d.status==='draft' && <b>На доопрацювання · </b>}{d.note}</div> : null}
+        {d.note ? <div className="err">{d.status==='draft' && d.delivery==='ready' && <b>На доопрацювання · </b>}{d.note}</div> : null}
+        {d.delivery==='retry' && d.delivery_at && <span>Повтор не раніше {kyivDateTimeLabel(d.delivery_at)} · Спроб {d.attempts} з 3</span>}
         {saving==='error' && <div className="err" role="alert">{err}
           <button className="btn sm" type="button" onClick={()=>{setErr('');void flush();}}>Повторити збереження</button>
         </div>}
@@ -424,15 +425,16 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
                     <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
                   </label>
                   <button type="button" className="btn" disabled={busy || !telegramReady} onClick={() => act('schedule', async () => {
-                    const r = await scheduleAction(d.id, when);
-                    if (r.ok) setD((x) => ({ ...x, status: 'scheduled', scheduled_at: r.data }));
+                    const r = await scheduleAction(d.id, when,revision.current,d.status);
+                    if (r.ok) setD((x) => ({ ...x, status: 'scheduled', scheduled_at: r.data,delivery:'ready',note:null }));
                     return r;
                   }, 'Заплановано')}>{B('schedule')}{d.status === 'approved' ? 'Запланувати' : 'Погодити й запланувати'}</button>
                   <button type="button" className="btn pri" disabled={busy || !telegramReady} onClick={() => {
                     if (!confirm('Опублікувати пост у канал зараз?')) return;
                     act('publish', async () => {
-                      const r = await publishAction(d.id);
-                      if (r.ok) setD((x) => ({ ...x, status: 'published', published_at: r.data }));
+                      const r = await publishAction(d.id,revision.current,d.status);
+                      if (r.ok) setD((x) => ({ ...x, status: 'published', published_at: r.data,delivery:'ready',note:null }));
+                      else router.refresh();
                       return r;
                     }, 'Опубліковано в канал');
                   }}>{B('publish')}{d.status === 'approved' || d.status === 'scheduled' ? 'Опублікувати зараз' : 'Погодити й опублікувати'}</button>

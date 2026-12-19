@@ -71,8 +71,10 @@ export async function reviewDecision(q:Query,id:number,revision:number,from:Stat
     || !Number.isInteger(revision) || typeof note!=='string' || note.length>500)
     throw new Error('Перевірте статус і коментар до чернетки.');
   const rows=await q`UPDATE drafts SET status=${to},scheduled_at=NULL,updated_at=now(),
+      delivery='ready',delivery_at=NULL,delivery_key=NULL,attempts=0,
       note=${to==='draft' ? note.trim() || null : null}
-    WHERE id=${id} AND revision=${revision} AND status=${from} RETURNING id` as {id:number}[];
+    WHERE id=${id} AND revision=${revision} AND status=${from}
+      AND delivery NOT IN ('sending','check') AND photo_id IS NULL RETURNING id` as {id:number}[];
   if (!rows.length) throw new Error('Змінився текст або статус. Оновіть сторінку й перевірте чернетку.');
   return to;
 }

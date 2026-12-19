@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
+import { ensureDelivery } from '../lib/delivery.ts';
 import { ensureVersions, history, saveContent } from '../lib/versions.ts';
 import { parseHeadlines } from '../lib/post-tools.ts';
 
@@ -16,6 +17,7 @@ test.before(async()=>{
     photos jsonb default '[]', scheduled_at timestamptz default '2027-01-01T09:00:00Z');
     INSERT INTO drafts (id,status) VALUES(1,'scheduled'),(2,'draft'),(3,'published'),(4,'draft');`);
   await ensureVersions(q);
+  await ensureDelivery(q);
   await ensureVersions(q);
 });
 test.after(async()=>db.close());

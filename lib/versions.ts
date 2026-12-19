@@ -33,7 +33,8 @@ export async function saveContent(q:Query,id:number,expected:number,patch:Partia
   const rows = await q`WITH prev AS (
     SELECT id,revision,jsonb_build_object('headline',headline,'tag',tag,'template',template,
       'format',format,'text',text,'fields',fields,'photos',photos) AS content
-    FROM drafts WHERE id=${id} AND revision=${expected} AND status<>'published' FOR UPDATE
+    FROM drafts WHERE id=${id} AND revision=${expected} AND status<>'published'
+      AND delivery NOT IN ('sending','check') AND photo_id IS NULL FOR UPDATE
   ), next AS (
     SELECT *, content || ${JSON.stringify(patch)}::jsonb AS result FROM prev
   ), backup AS (

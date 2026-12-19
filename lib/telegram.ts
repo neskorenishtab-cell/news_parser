@@ -146,36 +146,56 @@ export function plainLength(text: string) {
   return text.replace(/\*\*|__/g, '').length;
 }
 
+export class TelegramRejected extends Error {
+  retryAfter?:number;
+  constructor(message:string,retryAfter?:number) {
+    super(message);
+    this.retryAfter=retryAfter;
+  }
+}
+
 async function tg(method: string, body: FormData | Record<string, unknown>) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) throw new Error('TELEGRAM_BOT_TOKEN не налаштовано');
+  if (!token) throw new TelegramRejected('TELEGRAM_BOT_TOKEN не налаштовано');
   const isForm = body instanceof FormData;
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST',
+    signal: AbortSignal.timeout(30000),
+    redirect:'error',
     body: isForm ? body : JSON.stringify(body),
     headers: isForm ? undefined : { 'content-type': 'application/json' },
   });
-  const json = (await res.json()) as { ok: boolean; result?: { message_id: number }; description?: string };
-  if (!json.ok) throw new Error(`Telegram: ${json.description ?? res.status}`);
+  const json = (await res.json()) as { ok: boolean; result?: { message_id: number }; error_code?:number; parameters?:{retry_after?:number} };
+  const code=json.error_code ?? res.status;
+  if (json.ok===false && code>=400 && code<500) {
+    const wait=json.parameters?.retry_after;
+    throw new TelegramRejected('Telegram відхилив запит ('+code+').',
+      code===429 ? (Number.isSafeInteger(wait) && wait!>0 ? wait : 60) : undefined);
+  }
+  if (json.ok!==true || !Number.isSafeInteger(json.result?.message_id) || json.result!.message_id<=0)
+    throw new Error('Немає підтвердження Telegram');
   return json.result!;
 }
 
 // Publishes the card with the post text. Telegram limits photo captions to 1024 characters,
 // so a longer text goes out as a separate message right after the picture.
-export async function publishToChannel(png: ArrayBuffer, text: string) {
+export async function publishToChannel(png: ArrayBuffer|null, text: string, onPhoto:(id:number)=>Promise<void>) {
   const chat = process.env.TELEGRAM_CHANNEL_ID;
-  if (!chat) throw new Error('TELEGRAM_CHANNEL_ID не налаштовано');
+  if (!chat) throw new TelegramRejected('TELEGRAM_CHANNEL_ID не налаштовано');
   const html = toTelegramHtml(text);
-  const form = new FormData();
-  form.set('chat_id', chat);
-  form.set('photo', new Blob([png], { type: 'image/png' }), 'post.png');
-  const fits = plainLength(text) <= 1000;
-  if (fits) {
-    form.set('caption', html);
-    form.set('parse_mode', 'HTML');
+  if (png) {
+    const form = new FormData();
+    form.set('chat_id', chat);
+    form.set('photo', new Blob([png], { type: 'image/png' }), 'post.png');
+    const fits = plainLength(text) <= 1000;
+    if (fits) {
+      form.set('caption', html);
+      form.set('parse_mode', 'HTML');
+    }
+    const photo = await tg('sendPhoto', form);
+    if (fits) return photo.message_id;
+    await onPhoto(photo.message_id);
   }
-  const photo = await tg('sendPhoto', form);
-  if (fits) return photo.message_id;
   const msg = await tg('sendMessage', { chat_id: chat, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
   return msg.message_id;
 }

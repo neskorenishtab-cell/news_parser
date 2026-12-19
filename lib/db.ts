@@ -2,6 +2,7 @@ import { neon } from '@neondatabase/serverless';
 import { defaults, type Weights } from './editorial';
 import type { PreviousNews } from './events';
 import { ensureVersions } from './versions';
+import { ensureDelivery, type Delivery } from './delivery';
 
 export type Status = 'draft' | 'review' | 'approved' | 'scheduled' | 'published';
 export type Kind = 'news' | 'event' | 'digest' | 'greeting';
@@ -26,7 +27,7 @@ export type CardFields = {
   label?: string;
 };
 
-export type Draft = {
+export type Draft = Delivery & {
   id: number;
   revision: number;
   created_at: string;
@@ -129,6 +130,7 @@ export function ensureSchema() {
         note text
       )`;
       await ensureVersions(q);
+      await ensureDelivery(q);
       await q`CREATE TABLE IF NOT EXISTS seen (url text PRIMARY KEY, reason text NOT NULL DEFAULT 'used', at timestamptz NOT NULL DEFAULT now())`;
       await q`CREATE TABLE IF NOT EXISTS custom_dates (id serial PRIMARY KEY, md text NOT NULL, name text NOT NULL)`;
     })().catch((e) => {
@@ -144,6 +146,8 @@ function toDraft(r: Row): Draft {
   return {
     ...(r as unknown as Draft),
     id: Number(r.id),
+    delivery_at: r.delivery_at ? new Date(r.delivery_at as string).toISOString() : null,
+    photo_id: r.photo_id==null ? null : Number(r.photo_id),
     tg_message_id: r.tg_message_id == null ? null : Number(r.tg_message_id),
     created_at: new Date(r.created_at as string).toISOString(),
     updated_at: new Date(r.updated_at as string).toISOString(),
@@ -176,7 +180,8 @@ export async function listDrafts(opts: { status?: Status[]; origin?: string; sin
     WHERE (${opts.status ?? null}::text[] IS NULL OR status = ANY(${opts.status ?? null}::text[]))
       AND (${opts.origin ?? null}::text IS NULL OR origin = ${opts.origin ?? null})
       AND (${opts.since ?? null}::timestamptz IS NULL OR created_at >= ${opts.since ?? null}::timestamptz)
-    ORDER BY COALESCE(scheduled_at, published_at, updated_at) DESC
+    ORDER BY CASE WHEN ${opts.status?.length===1 && opts.status[0]==='scheduled'} THEN scheduled_at END ASC,
+      COALESCE(scheduled_at, published_at, updated_at) DESC
     LIMIT ${opts.limit ?? 200}`) as Row[];
   return rows.map(toDraft);
 }
@@ -201,20 +206,11 @@ export async function createDraft(d: Partial<Draft>): Promise<Draft> {
   return toDraft(rows[0]);
 }
 
-export async function updateDraft(id: number, d: Partial<Pick<Draft,'status'|'scheduled_at'|'published_at'|'tg_message_id'|'note'>>): Promise<Draft | null> {
-  const cur = await getDraft(id);
-  if (!cur) return null;
-  const n = { ...cur, ...d };
-  const rows = (await sql()`UPDATE drafts SET
-      updated_at = now(), status = ${n.status}, scheduled_at = ${n.scheduled_at}, published_at = ${n.published_at},
-      tg_message_id = ${n.tg_message_id}, note = ${n.note}
-    WHERE id = ${id} RETURNING *`) as Row[];
-  return toDraft(rows[0]);
-}
-
 export async function deleteDraft(id: number) {
   await ensureSchema();
-  await sql()`DELETE FROM drafts WHERE id = ${id}`;
+  const rows=await sql()`DELETE FROM drafts WHERE id = ${id} AND delivery NOT IN ('sending','check')
+    AND (photo_id IS NULL OR status='published') RETURNING id` as Row[];
+  if (!rows.length) throw new Error('Перевірте стан доставки перед видаленням.');
 }
 
 export async function markSeen(url: string, reason: 'used' | 'skip') {

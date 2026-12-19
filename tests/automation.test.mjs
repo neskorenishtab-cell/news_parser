@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
+import { ensureDelivery } from '../lib/delivery.ts';
 import { latestRuns, monitored, runAlert, morningResult, morningLimit, reviewDecision } from '../lib/automation.ts';
 
 const db=new PGlite();
@@ -54,6 +55,7 @@ test('Paused, empty, partial and failed digests have distinct summaries',()=>{
 test('Approval checks both content revision and status, feedback lasts until resubmission',async()=>{
   await db.exec(`CREATE TABLE drafts(id int primary key,revision int,status text,note text,scheduled_at timestamptz,updated_at timestamptz);
     INSERT INTO drafts(id,revision,status) VALUES(1,2,'review'),(2,1,'published')`);
+  await ensureDelivery(q);
   await assert.rejects(reviewDecision(q,1,1,'review','approved'));
   await assert.rejects(reviewDecision(q,2,1,'published','draft'));
   await assert.rejects(reviewDecision(q,1,2,'review','draft','x'.repeat(501)));

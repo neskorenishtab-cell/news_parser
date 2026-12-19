@@ -37,8 +37,13 @@ export default async function Drafts({ searchParams }: { searchParams: Promise<{
                 <b style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>{d.headline || d.title || 'Без заголовка'}</b>
                 <span className="muted">
                   {KIND[d.kind]} · {d.author ?? 'без автора'} ·{' '}
-                  {d.status === 'published' && d.published_at ? `вийшов ${kyivDateTimeLabel(d.published_at)}` : d.status === 'scheduled' && d.scheduled_at ? `вийде ${kyivDateTimeLabel(d.scheduled_at)}` : `змінено ${kyivDateTimeLabel(d.updated_at)}`}
+                  {d.status === 'published' && d.published_at ? `вийшов ${kyivDateTimeLabel(d.published_at)}` : d.status === 'scheduled' && d.scheduled_at ? `за планом ${kyivDateTimeLabel(d.scheduled_at)}` : `змінено ${kyivDateTimeLabel(d.updated_at)}`}
                 </span>
+                {d.delivery==='retry' && d.delivery_at && <span>Повтор після {kyivDateTimeLabel(d.delivery_at)} · Спроб {d.attempts} з 3</span>}
+                {d.delivery==='sending' && <span>Очікуємо підтвердження Telegram</span>}
+                {d.status==='scheduled' && d.delivery==='ready' && d.scheduled_at && Date.parse(d.scheduled_at)<=Date.now() &&
+                  <span className="err">Час настав · очікує запуску черги</span>}
+                {d.delivery==='failed' && <span>Автоповтор зупинено</span>}
                 {d.note ? <span className="err" style={{ fontSize: 13 }}>{d.note}</span> : null}
               </div>
               <StatusBadge status={d.status} />

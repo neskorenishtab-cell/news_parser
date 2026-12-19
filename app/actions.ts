@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { NAME_COOKIE } from '@/lib/auth';
+import { morningLimit, reviewDecision } from '@/lib/automation';
 import {
   addCustomDate,
   createDraft,
@@ -321,11 +322,12 @@ export async function rewriteAction(id: number, instruction: string, expected:nu
   });
 }
 
-export async function statusAction(id: number, status: Status, note?: string): Promise<Result<Status>> {
+export async function statusAction(id:number, revision:number, from:Status, status:Status, note?:string): Promise<Result<Status>> {
   return safe(async () => {
-    const d = await updateDraft(id, { status, note: note ?? null, ...(status !== 'scheduled' ? { scheduled_at: null } : {}) });
+    await ensureSchema();
+    const result=await reviewDecision(sql(),id,revision,from,status,note);
     revalidatePath('/');
-    return d!.status;
+    return result;
   });
 }
 
@@ -366,6 +368,8 @@ export async function saveSettingsAction(s: Settings): Promise<Result<true>> {
     await saveSettings({
       ...s,
       topics: s.topics.map((t) => t.trim()).filter(Boolean),
+      morningLimit: morningLimit(s.morningLimit),
+      morningReview: s.morningReview===true,
       channels,
       weights: validWeights(s.weights),
       intervals: Object.fromEntries(keys.map(url => [url, intervalFor(s.intervals?.[url])])),

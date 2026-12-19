@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import ActionButton from '@/components/ActionButton';
+import AutomationPanel from './AutomationPanel';
 import { counts, customDates, listDrafts } from '@/lib/db';
 import { daysLeftLabel, kyivParts, MONTHS_GEN, MONTHS_SHORT, upcomingDates, WEEKDAYS } from '@/lib/dates';
 import { greetingAction, statusAction } from '../actions';
@@ -43,7 +44,7 @@ export default async function Home() {
         <section style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="head-row">
             <h2 className="sec">Ранкова добірка</h2>
-            <span className="muted">Збирається щоранку за вашими темами</span>
+            <Link href="/settings#morning" className="muted">Налаштувати добірку</Link>
           </div>
           <div className="box">
             {(morning as Awaited<ReturnType<typeof listDrafts>>).length ? (
@@ -57,7 +58,7 @@ export default async function Home() {
                 </div>
               ))
             ) : (
-              <div className="list-row sub">Сьогоднішньої добірки ще немає. Вона з'явиться після ранкового запуску, або знайдіть новини вручну.</div>
+              <div className="list-row sub">За останні 26 годин ранкових чернеток немає.</div>
             )}
           </div>
           <Link href="/search" style={{ fontSize: 14, fontWeight: 600 }}>Шукати новини на іншу тему</Link>
@@ -70,7 +71,7 @@ export default async function Home() {
                     <b style={{ fontSize: 16, fontWeight: 600 }}>{d.headline || d.title}</b>
                     <span className="muted">{d.author ? `Підготував(ла) ${d.author}` : 'Автор не вказаний'}</span>
                   </div>
-                  <ActionButton className="btn pri sm" label="Погодити" pending="Погоджую" action={statusAction.bind(null, d.id, 'approved', undefined)} />
+                  <ActionButton className="btn pri sm" label="Погодити" pending="Погоджую" action={statusAction.bind(null, d.id, d.revision, 'review', 'approved', undefined)} />
                   <Link className="btn sm" href={`/drafts/${d.id}`}>Переглянути</Link>
                 </div>
               ))
@@ -80,6 +81,7 @@ export default async function Home() {
           </div>
         </section>
         <section style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <AutomationPanel />
           <h2 className="sec">Найближчі дати</h2>
           {dates.map((t) => (
             <div className="box" key={t.md + t.name} style={{ display: 'flex' }}>

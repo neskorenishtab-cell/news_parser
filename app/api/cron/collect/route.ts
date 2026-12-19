@@ -3,6 +3,7 @@ import { feedHealth } from '@/lib/archive';
 import { channelKey, dueSources } from '@/lib/source-policy';
 import { channelHandle } from '@/lib/telegram';
 import { refreshFeeds, refreshTelegram } from '@/lib/feed-store';
+import { monitored } from '@/lib/automation';
 
 export const maxDuration = 120;
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get('authorization') !== 'Bearer ' + secret) {
     return new Response('Forbidden', { status: 403 });
   }
-  try {
+  return monitored(sql(),'collect',async()=>{
     const settings = await getSettings();
     const until = Date.now();
     const health = await feedHealth(sql());
@@ -32,8 +33,19 @@ export async function GET(req: Request) {
     };
     if (error) console.error('Archive error', report);
     else if (rss.value.failed.length || telegram.value.warnings.length) console.warn('Partial collection', report);
-    return Response.json(report, { status: error ? 500 : 200, headers: {'Cache-Control':'no-store'} });
-  } catch {
-    return Response.json({ error: 'Collection settings unavailable' }, { status: 500 });
-  }
+    const warnings = (rss.status==='fulfilled' ? rss.value.failed.length : 0)
+      + (telegram.status==='fulfilled' ? telegram.value.warnings.length : 0);
+    const changed = (rss.status==='fulfilled' ? rss.value.changed : 0)
+      + (telegram.status==='fulfilled' ? telegram.value.changed : 0);
+    return {
+      body:report, state:error?'failed':warnings?'warning':'ok',
+      summary:[
+        rss.status==='rejected' && 'Збій архіву RSS',
+        telegram.status==='rejected' && 'Збій архіву Telegram',
+        'Додано або оновлено — '+changed,
+        'Пропущено за інтервалом — '+report.skipped,
+        warnings && 'Попереджень джерел — '+warnings,
+      ].filter(Boolean).join(' · '),
+    };
+  });
 }

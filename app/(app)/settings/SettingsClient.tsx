@@ -68,8 +68,16 @@ export default function SettingsClient({ initial, health }: { initial: Settings;
           </label>
         </section>
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 className="sec">Теми для пошуку і ранкової добірки</h2>
+          <h2 className="sec" id="morning">Теми для пошуку і ранкової добірки</h2>
           <label className="field">По одній на рядок<textarea rows={6} value={topics} onChange={(e) => setTopics(e.target.value)} /></label>
+          <label className="field">Максимум чернеток у ранковій добірці
+            <select value={s.morningLimit} onChange={e=>setS({...s,morningLimit:Number(e.target.value)})}>
+              {[0,1,2,3,4].map(n=><option value={n} key={n}>{n || 'Вимкнути добірку'}</option>)}
+            </select>
+          </label>
+          <label className="check"><input type="checkbox" disabled={!s.morningLimit} checked={s.morningReview}
+            onChange={e=>setS({...s,morningReview:e.target.checked})}/>Одразу передавати ранкові чернетки на погодження</label>
+          <span className="sub">Вимкнення добірки зупиняє її AI-запити. Збір джерел і заплановані публікації залишаються активними.</span>
           <h2 className="sec" id="channels">Telegram-канали — джерела</h2>
           <span className="sub">Лише публічні канали. По одному на рядок: t.me/назва або @назва.</span>
           <label className="field"><textarea rows={8} value={channels} onChange={(e) => setChannels(e.target.value)} /></label>

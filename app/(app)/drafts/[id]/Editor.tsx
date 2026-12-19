@@ -81,6 +81,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
   const [titles,setTitles] = useState<string[]>([]);
   const [history,setHistory] = useState<Revision[]>();
   const [postFormat,setPostFormat] = useState(0);
+  const [feedback,setFeedback] = useState('');
 
   const savePending = async () => {
     const changes = pending.current;
@@ -154,8 +155,12 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
 
   const setStatus = (s: Status, done: string) =>
     act(s, async () => {
-      const r = await statusAction(d.id, s);
-      if (r.ok) setD((x) => ({ ...x, status: s, scheduled_at: s === 'scheduled' ? x.scheduled_at : null }));
+      const note=s==='draft' ? feedback.trim() : '';
+      const r = await statusAction(d.id,revision.current,d.status,s,note);
+      if (r.ok) {
+        setD(x=>({...x,status:s,scheduled_at:null,note:note || null}));
+        setFeedback('');
+      }
       return r;
     }, done);
 
@@ -238,7 +243,7 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             ))}
           </span>
         ) : null}
-        {d.note ? <div className="err">{d.note}</div> : null}
+        {d.note ? <div className="err">{d.status==='draft' && <b>На доопрацювання · </b>}{d.note}</div> : null}
         {saving==='error' && <div className="err" role="alert">{err}
           <button className="btn sm" type="button" onClick={()=>{setErr('');void flush();}}>Повторити збереження</button>
         </div>}
@@ -393,6 +398,10 @@ export default function Editor({ draft, telegramReady }: { draft: Draft; telegra
             ) : null}
             {d.status === 'review' ? (
               <div className="row" style={{ gap: 8 }}>
+                <label className="field" style={{width:'100%'}}>Коментар при поверненні на доопрацювання
+                  <textarea rows={2} maxLength={500} value={feedback} disabled={busy}
+                    onChange={e=>setFeedback(e.target.value)} placeholder="Що варто змінити?"/>
+                </label>
                 <button type="button" className="btn pri" disabled={busy} onClick={() => setStatus('approved', 'Погоджено')}>{B('approved')}Погодити</button>
                 <button type="button" className="btn" disabled={busy} onClick={() => setStatus('draft', 'Повернуто в чернетки')}>{B('draft')}Повернути на доопрацювання</button>
               </div>

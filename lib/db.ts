@@ -54,6 +54,8 @@ export type Settings = {
   style: string;
   samples: string;
   topics: string[];
+  morningLimit: number;
+  morningReview: boolean;
   channels: string[];
   feeds: string[];
   feedTrust: Record<string, number>;
@@ -81,6 +83,8 @@ export const DEFAULT_SETTINGS: Settings = {
   channels: [],
   feeds: [],
   feedTrust: {},
+  morningLimit: 4,
+  morningReview: false,
   intervals: {},
   weights: defaults,
   trusted: ['Суспільне', 'Укрінформ', 'Zaxid.net', 'Львівська ОВА'],

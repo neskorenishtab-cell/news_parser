@@ -11,7 +11,7 @@ export default async function SettingsPage() {
   const usage = await Promise.resolve().then(() => totals(sql())).catch(()=>null);
   return <>
     {!admin && <span className="muted">Змінювати налаштування може адміністратор.</span>}
-    <div inert={!admin} style={{display:'contents'}}><SettingsClient initial={s} health={health} /></div>
+    <SettingsClient initial={s} health={health} admin={admin}>
     <section id="ai-usage" style={{display:'grid',gap:12}}>
       <h2 className="sec">Використання AI за сьогодні · Київ</h2>
       <span className="sub">Ранкова добірка · {process.env.MORNING_SEARCH==='rss'?'лише RSS':'змішаний пошук'}. Режим відбору RSS · {process.env.RSS_RANKER || 'local'}.</span>
@@ -32,5 +32,6 @@ export default async function SettingsPage() {
       </div> : <span className="err">Статистика недоступна</span>}
       <span className="muted">Ліміти враховують спроби запитів, включно з помилками. Токени враховано за доступними даними провайдерів. Вартість перевіряйте в кабінеті провайдера.</span>
     </section>
+    </SettingsClient>
   </>;
 }

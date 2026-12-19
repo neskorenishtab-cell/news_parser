@@ -28,12 +28,12 @@ export default async function Drafts({ searchParams }: { searchParams: Promise<{
       <div className="head-row">
         <h1 className="page-title">Чернетки</h1>
         <ActionButton action={manualAction} label="+ Написати вручну" pending="Створюю…" className="btn pri" refresh={false}/>
-        <div className="seg" role="tablist">
-          {TABS.map((t) => (
-            <Link key={t.key} href={`/drafts?s=${t.key}`} role="tab" aria-selected={t.key === tab.key} className={`btn sm${t.key === tab.key ? ' on' : ''}`} style={{ border: 0 }}>{t.label}</Link>
-          ))}
-        </div>
       </div>
+      <nav className="section-tabs" aria-label="Статус чернеток">
+          {TABS.map((t) => (
+            <Link key={t.key} href={`/drafts?s=${t.key}`} aria-current={t.key===tab.key?'page':undefined}>{t.label}</Link>
+          ))}
+      </nav>
       <div className="box">
         {items.length ? (
           items.map((d) => (

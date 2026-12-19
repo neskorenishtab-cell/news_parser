@@ -7,6 +7,10 @@
   border: 0;
 }
 .filters {
+  padding:18px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:10px;
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
   align-items: end;

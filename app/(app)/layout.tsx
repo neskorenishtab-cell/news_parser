@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Nav drafts={drafts} name={user.name+' · '+(user.shared?'Спільний вхід':roles[user.role])} admin={user.role==='admin'} />
       <main className="main">
         {dbError ? <div className="card err">{dbError}</div> : null}
-        <span className="muted">{({manual:'Ручний режим · без запитів AI',ollama:'Локальна модель Ollama',gemini:'Gemini · можливі витрати API',claude:'Claude · можливі витрати API'})[writer()]}</span>
+        <span className="mode-label">{({manual:'Ручний режим · без запитів ШІ',ollama:'Локальна модель Ollama',gemini:'Gemini · можливі витрати API',claude:'Claude · можливі витрати API'})[writer()]}</span>
         <ModeProvider mode={writer()} storage={!!process.env.BLOB_READ_WRITE_TOKEN}>{children}</ModeProvider>
       </main>
     </div>

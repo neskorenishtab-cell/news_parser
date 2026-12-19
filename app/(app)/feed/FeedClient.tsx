@@ -138,14 +138,14 @@ export default function FeedClient() {
     </div>
     {error && <div role="alert">{error}</div>}
     <fieldset className={styles.controls} disabled={busy}>
-      <div className="row">
+      <div className="section-tabs">
         {(Object.keys(tabs) as FeedFilter['tab'][]).map(tab=>
-          <button key={tab} aria-pressed={filter.tab===tab} className={filter.tab===tab?'chip on':'chip'}
+          <button key={tab} aria-current={filter.tab===tab?'true':undefined}
             onClick={()=>apply({tab})}>{tabs[tab]}</button>)}
       </div>
       <form className={styles.filters} onSubmit={e=>{e.preventDefault();apply({});}}>
         <label className="field">Слово або фраза
-          <input type="search" maxLength={160} value={query} onChange={e=>setQuery(e.target.value)} />
+          <input placeholder="Пошук у стрічці" type="search" maxLength={160} value={query} onChange={e=>setQuery(e.target.value)} />
         </label>
         <label className="field">Період
           <select value={filter.hours} onChange={e=>apply({hours:Number(e.target.value)})}>

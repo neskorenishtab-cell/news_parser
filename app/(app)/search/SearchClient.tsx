@@ -113,11 +113,11 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
 
   return (
     <>
-      <h1 className="page-title">Що шукаємо сьогодні?</h1>
-      <form className="box" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(); }}>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
+      <h1 className="page-title">Пошук новин</h1>
+      <form className="box search-form" onSubmit={(e) => { e.preventDefault(); run(); }}>
+        <div className="search-bar">
           <label className="field" style={{ flex: '1 1 360px' }}>Тема
-            <input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Ветерани, повернення полонених, Львівщина" />
+            <input id="topic" type="search" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Наприклад, допомога ветеранам" />
           </label>
           <label className="field" style={{ flex: '0 1 170px' }}>Період
             <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
@@ -129,29 +129,31 @@ export default function SearchClient({ topics, channels, feeds }: { topics: stri
             {busy ? 'Шукаю' : 'Знайти новини'}
           </button>
         </div>
+        {topics.length>0 && <div className="chips">
+          <span className="muted" style={{ fontSize: 14 }}>Швидкий пошук</span>
+          {topics.map((t) => (
+            <button key={t} type="button" disabled={busy} className={topic===t?"chip on":"chip"} onClick={() => { setTopic(t); run(t); }}>{t}</button>
+          ))}
+        </div>}
+        <div className="search-options">
         <div className="chips">
-          <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Де шукати:</span>
+          <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Джерела</span>
           {canWeb && <><label className="check boxed"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Сайти медіа</label>
           <label className="check boxed"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /> Офіційні сайти</label></>}
           <label className="check boxed"><input type="checkbox" checked={telegram} disabled={!channels} onChange={(e) => setTelegram(e.target.checked)} /> Telegram-канали · {channels}</label>
           <label className="check boxed"><input type="checkbox" checked={rss} disabled={!feeds} onChange={e => setRss(e.target.checked)} /> RSS · {feeds}</label>
-          {feeds > 0 && <button className="btn sm" type="button" onClick={() => {setRss(true); setTelegram(false); setWeb(false); setOfficial(false);}}>Лише RSS без Claude</button>}
+          {feeds > 0 && !rssOnly && <button className="btn sm" type="button" onClick={() => {setRss(true); setTelegram(false); setWeb(false); setOfficial(false);}}>Лише RSS</button>}
           <Link href="/settings#feeds" style={{ fontSize: 14, fontWeight: 600 }}>Керувати джерелами</Link>
         </div>
         <div className="chips">
-          {rssOnly || !canWeb ? <span className="sub">Пошук за темою і періодом. Назву регіону додайте до теми.</span> : <>
+          {rssOnly || !canWeb ? <span className="sub">Для місцевих новин додайте регіон до теми.</span> : <>
           <span className="muted" style={{ fontSize: 14, fontWeight: 600 }}>Регіон:</span>
           {REGIONS.map((r) => (
             <button key={r} type="button" className={`chip${region === r ? ' on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>{r}</button>
           ))}
           </>}
-          <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Новини Львівщини вище в списку</label>
+          <label className="check" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={lvivFirst} onChange={(e) => setLvivFirst(e.target.checked)} /> Спочатку новини Львівщини</label>
         </div>
-        <div className="chips">
-          <span className="muted" style={{ fontSize: 14 }}>Швидкі теми:</span>
-          {topics.map((t) => (
-            <button key={t} type="button" className="chip" onClick={() => { setTopic(t); run(t); }}>{t}</button>
-          ))}
         </div>
         {err ? <div className="err">{err}</div> : null}
         {report && <div role="status" className="sub">

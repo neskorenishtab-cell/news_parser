@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { ensureDelivery } from '../lib/delivery.ts';
-import { latestRuns, monitored, runAlert, morningResult, morningLimit, reviewDecision } from '../lib/automation.ts';
+import { latestRuns, monitored, runAlert, morningResult, morningLimit, reviewDecision,runHistory,runJob,jobResponse } from '../lib/automation.ts';
 
 const db=new PGlite();
 const q=async(strings,...args)=>(await db.query(strings.reduce((sql,s,i)=>sql+'$'+i+s),args)).rows;
@@ -40,6 +40,40 @@ test('Concurrent runs skip work and an expired worker cannot overwrite a new res
   assert.match(runAlert({...row,state:'running'},Date.parse(row.started)+600000),/завершення/);
   assert.match(runAlert({...row,state:'ok'},Date.parse(row.started)+27*3600000),/26/);
   assert.equal(runAlert({...row,state:'ok'}),'');
+});
+
+test('History lists completed attempts, hides exception details and retains expired leases',async()=>{
+  const failure=await monitored(q,'publish',async()=>{throw Error('sensitive value')});
+  assert.equal(failure.status,500);
+  const result=await runJob(q,'publish',async()=>{
+    await db.exec("UPDATE automation_runs SET started=now()-interval '11 minutes' WHERE job='publish'");
+    await db.exec("UPDATE automation_history SET started=now()-interval '11 minutes' WHERE job='publish' AND state='running'");
+    await runJob(q,'publish',ok);
+    return ok();
+  });
+  assert.equal(result.state,'ok');
+  const all=await runHistory(q,'publish',false);
+  assert.equal(all.items.length,3);
+  assert.doesNotMatch(JSON.stringify(all),/sensitive value/);
+  assert.equal(all.items.filter(row=>row.finished).length,2);
+  const issues=await runHistory(q,'publish',true);
+  assert.deepEqual(issues.items.map(row=>row.state),['failed','running']);
+  assert.equal((await jobResponse(async()=>null)).status,200);
+  const unavailable=await jobResponse(async()=>{throw Error('sensitive value')});
+  assert.equal(unavailable.status,500);
+  assert.deepEqual(await unavailable.json(),{error:'Job failed'});
+});
+
+test('History paginates without recording skipped attempts and prunes old rows',async()=>{
+  await db.exec("UPDATE automation_history SET started=now()-interval '31 days' WHERE job='publish'");
+  for (let i=0;i<21;i++) await monitored(q,'publish',ok);
+  const first=await runHistory(q,'publish',false);
+  const second=await runHistory(q,'publish',false,20);
+  assert.equal(first.more,true);
+  assert.equal(second.more,false);
+  assert.equal(second.items.length,1);
+  assert.equal(new Set([...first.items,...second.items].map(row=>row.attempt)).size,21);
+  assert.equal((await q`SELECT * FROM automation_history WHERE job='publish'`).length,21);
 });
 
 test('Paused, empty, partial and failed digests have distinct summaries',()=>{

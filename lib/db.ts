@@ -174,10 +174,11 @@ export async function getDraft(id: number): Promise<Draft | null> {
   return rows[0] ? toDraft(rows[0]) : null;
 }
 
-export async function listDrafts(opts: { status?: Status[]; origin?: string; since?: string; limit?: number } = {}) {
+export async function listDrafts(opts: { status?: Status[]; origin?: string; since?: string; limit?: number; attention?:boolean } = {}) {
   await ensureSchema();
   const rows = (await sql()`SELECT * FROM drafts
     WHERE (${opts.status ?? null}::text[] IS NULL OR status = ANY(${opts.status ?? null}::text[]))
+      AND (NOT ${!!opts.attention}::boolean OR delivery IN ('failed','check') OR (delivery='sending' AND delivery_at<=now()))
       AND (${opts.origin ?? null}::text IS NULL OR origin = ${opts.origin ?? null})
       AND (${opts.since ?? null}::timestamptz IS NULL OR created_at >= ${opts.since ?? null}::timestamptz)
     ORDER BY CASE WHEN ${opts.status?.length===1 && opts.status[0]==='scheduled'} THEN scheduled_at END ASC,

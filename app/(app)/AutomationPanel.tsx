@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { latestRuns, runAlert } from '@/lib/automation';
+import { jobNames, latestRuns, runAlert, type Job } from '@/lib/automation';
 import { sql } from '@/lib/db';
 import { kyivDateTimeLabel } from '@/lib/dates';
 
@@ -13,15 +13,15 @@ export default async function AutomationPanel() {
   return <>
     <div className="head-row">
       <h2 className="sec">Автоматизація</h2>
-      <Link href="/settings#channels">Перевірити джерела</Link>
+      <Link href="/system">Журнал запусків</Link>
     </div>
     <div className="box">
-      {(['morning','collect'] as const).map(job=>{
+      {(Object.keys(jobNames) as Job[]).map(job=>{
         const run=runs.find(r=>r.job===job);
         const alert=run && runAlert(run);
         return <div className="list-row" key={job}>
           <div style={{display:'grid',gap:6}}>
-            <b>{job==='morning'?'Ранкове завдання':'Збір RSS і Telegram'}</b>
+            <b>{jobNames[job]}</b>
             {run ? <>
               <span className="muted">Запуск за Києвом · {kyivDateTimeLabel(run.started)}</span>
               {alert && <span className="err" role="alert">{alert}</span>}

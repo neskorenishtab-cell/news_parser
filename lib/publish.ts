@@ -2,6 +2,7 @@ import { ensureSchema, getSettings, sql, type Status } from './db';
 import { renderCard } from './cards';
 import { plainLength, publishToChannel, TelegramRejected } from './telegram';
 import { claim, duePosts, expireDelivery, finishDelivery, recordPhoto, stopDelivery } from './delivery';
+import { runJob } from './automation';
 
 export async function publishDraft(id:number,revision:number,from:Status,automatic=false) {
   await ensureSchema();
@@ -25,7 +26,20 @@ export async function publishDraft(id:number,revision:number,from:Status,automat
   }
 }
 
-export async function publishDue() {
+export function publishQueue() {
+  return runJob(sql(),'publish',async()=>{
+    const published=await publishDue();
+    const failed=published.filter(p=>!p.ok).length;
+    return {
+      body:{published},
+      state:failed===0?'ok':failed===published.length?'failed':'warning',
+      summary:published.length ? 'Опубліковано — '+(published.length-failed)+' · Помилок — '+failed :
+        'Немає постів для відправки',
+    };
+  });
+}
+
+async function publishDue() {
   await ensureSchema();
   await expireDelivery(sql());
   const due=await duePosts(sql());
@@ -35,8 +49,8 @@ export async function publishDue() {
     if (Date.now()-started>150000) break;
     try {
       if (await publishDraft(d.id,d.revision,'scheduled',true)) out.push({ id: d.id, ok: true });
-    } catch (e) {
-      out.push({ id: d.id, ok: false, error: (e as Error).message });
+    } catch {
+      out.push({ id: d.id, ok: false, error: 'Перевірте стан доставки у чернетці' });
     }
   }
   return out;

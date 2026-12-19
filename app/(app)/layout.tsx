@@ -12,14 +12,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   try {
     const c = await counts();
     drafts = c.drafts + c.review;
-  } catch (e) {
-    dbError = (e as Error).message;
+  } catch {
+    dbError = 'База даних недоступна. Перевірте підключення до PostgreSQL.';
   }
   return (
     <div className="shell">
       <Nav drafts={drafts} name={decodeURIComponent(name)} />
       <main className="main">
-        {dbError ? <div className="card err">База даних недоступна: {dbError}. Перевірте DATABASE_URL у налаштуваннях Vercel.</div> : null}
+        {dbError ? <div className="card err">{dbError}</div> : null}
         {children}
       </main>
     </div>

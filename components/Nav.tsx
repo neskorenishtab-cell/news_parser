@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/calendar', label: 'Календар' },
   { href: '/drafts', label: 'Чернетки', count: true },
   { href: '/settings', label: 'Стиль і шаблони' },
+  { href: '/system', label: 'Стан системи' },
 ];
 
 export default function Nav({ drafts, name }: { drafts: number; name: string }) {

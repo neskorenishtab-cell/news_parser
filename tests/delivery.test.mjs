@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { claim, confirmMissing, duePosts, ensureDelivery, expireDelivery, finishDelivery,
-  recordPhoto, schedule, stopDelivery } from '../lib/delivery.ts';
+  recordPhoto, schedule, stopDelivery, queueHealth } from '../lib/delivery.ts';
 import { publishToChannel, TelegramRejected } from '../lib/telegram.ts';
 import { reviewDecision } from '../lib/automation.ts';
 
@@ -19,6 +19,19 @@ test.before(async()=>{
 test.after(()=>db.close());
 const add=async()=> (await q`INSERT INTO drafts DEFAULT VALUES RETURNING id`)[0].id;
 const take=id=>claim(q,id,1,'scheduled',true);
+
+test('Queue health separates delayed, due and unresolved posts without modifying deliveries',async()=>{
+  const id=await add();
+  assert.deepEqual(await queueHealth(q),{due:1,waiting:0,attention:0});
+  const d=await take(id);
+  await stopDelivery(q,d,'429',false,600);
+  assert.deepEqual(await queueHealth(q),{due:0,waiting:1,attention:0});
+  await q`UPDATE drafts SET delivery_at=now() WHERE id=${id}`;
+  const next=await take(id);
+  await stopDelivery(q,next,'timeout',true);
+  assert.deepEqual(await queueHealth(q),{due:0,waiting:0,attention:1});
+  assert.equal(await take(id),undefined);
+});
 
 test('Only one of manual and scheduled workers claims the same post',async()=>{
   const id=await add();

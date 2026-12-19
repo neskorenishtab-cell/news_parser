@@ -24,6 +24,16 @@ export async function duePosts(q:Query) {
     ORDER BY scheduled_at,id LIMIT 20` as {id:number;revision:number}[];
 }
 
+export async function queueHealth(q:Query) {
+  const [row]=await q`SELECT
+    count(*) FILTER (WHERE status='scheduled' AND scheduled_at<=now()
+      AND (delivery='ready' OR (delivery='retry' AND delivery_at<=now())))::int AS due,
+    count(*) FILTER (WHERE delivery='retry' AND delivery_at>now())::int AS waiting,
+    count(*) FILTER (WHERE delivery IN ('failed','check') OR (delivery='sending' AND delivery_at<=now()))::int AS attention
+    FROM drafts WHERE status<>'published'` as {due:number;waiting:number;attention:number}[];
+  return row;
+}
+
 export async function claim(q:Query,id:number,revision:number,from:Status,automatic:boolean) {
   const key=crypto.randomUUID();
   const [row]=await q`UPDATE drafts SET delivery='sending',delivery_key=${key},

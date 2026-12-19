@@ -6,6 +6,7 @@ import { kyivDateTimeLabel } from '@/lib/dates';
 const TABS: { key: string; label: string; status: Status[] }[] = [
   { key: 'work', label: 'В роботі', status: ['draft', 'review', 'approved'] },
   { key: 'scheduled', label: 'Заплановані', status: ['scheduled'] },
+  { key: 'attention', label: 'Помилки доставки', status: ['draft','review','approved','scheduled'] },
   { key: 'published', label: 'Опубліковані', status: ['published'] },
 ];
 
@@ -16,8 +17,10 @@ export default async function Drafts({ searchParams }: { searchParams: Promise<{
   const tab = TABS.find((t) => t.key === key) ?? TABS[0];
   let items: Draft[] = [];
   try {
-    items = await listDrafts({ status: tab.status, limit: 100 });
-  } catch {}
+    items = await listDrafts({ status: tab.status, limit: 100,attention:tab.key==='attention' });
+  } catch {
+    return <div className="err" role="alert">Не вдалося завантажити чернетки.</div>;
+  }
   return (
     <>
       <div className="head-row">
@@ -50,7 +53,7 @@ export default async function Drafts({ searchParams }: { searchParams: Promise<{
             </Link>
           ))
         ) : (
-          <div className="list-row sub">Тут порожньо. {tab.key === 'work' ? <>Почніть з <Link href="/search">пошуку новин</Link> або <Link href="/event">своєї події</Link>.</> : `Немає постів зі статусом «${STATUS_LABEL[tab.status[0]]}».`}</div>
+          <div className="list-row sub">Тут порожньо. {tab.key==='attention'?'Помилок доставки немає.':tab.key === 'work' ? <>Почніть з <Link href="/search">пошуку новин</Link> або <Link href="/event">своєї події</Link>.</> : `Немає постів зі статусом «${STATUS_LABEL[tab.status[0]]}».`}</div>
         )}
       </div>
     </>
